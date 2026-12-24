@@ -226,6 +226,7 @@ export interface SiglusCommandRouterState {
   pageInput(continuesMessage?: boolean): Promise<void>;
   queueMessageAction(action: () => void): void;
   runSelbtn(command: SiglusCommand, cancelable: boolean): Promise<number>;
+  mwndCommand?(command: SiglusCommand): Promise<Value | undefined> | Value | undefined;
   resolveNamae(key: string): number[];
   beginDayObjects(): void;
   appendHistory(entry: SiglusHistoryEntry): void;
@@ -623,6 +624,10 @@ export async function siglusDispatchCommand(
         break;
       }
       case 19:
+        // Native 1.1.141.3 0x54fc20 case 0x13 -> 0x55173c delegates
+        // global.sel to the active MWND receiver's selection handler (op 5).
+        if (typeof state.mwndCommand === 'function') return state.mwndCommand(command);
+        return state.runSelbtn(command, false);
       case 76:
       case 77:
         return state.runSelbtn(command, root === 77);

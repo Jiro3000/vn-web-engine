@@ -443,7 +443,9 @@ export function siglusDisplaySetScenePaused(
     // is live (display-quake overlay targets); the overlay sits
     // outside the stage subtrees above, so pause it explicitly or
     // it would keep shaking through the pause.
-    ...(state.message ? state.message.getAnimations() : []),
+    // Include descendant WAAPI animations (portrait/message sprites, text
+    // runs) so the story clock freezes the whole message window during pause.
+    ...(state.message ? state.message.getAnimations({subtree: true}) : []),
   ];
   for (const effect of state.activeEffects?.values() ?? []) {
     if (!('movie' in effect)) continue;

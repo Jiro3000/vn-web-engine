@@ -521,9 +521,11 @@ export async function siglusShowSelectionButtons(
   const template = readSelbtnTemplate(config, call.templateNo);
   state.selectionTemplate = template;
   const actionStates = parseButtonActionStates(config, template.btnAction);
+  // Negative BUTTON.ACTION cut offsets hide the sprite instead of clamping
+  // to cut 0 (the state painters mask it below via spec.cutOffset < 0).
   const loadCut = (cut: number) =>
-    template.baseFile
-      ? objectGraphicOf(state, template.baseFile, Math.max(0, cut))
+    template.baseFile && cut >= 0
+      ? objectGraphicOf(state, template.baseFile, cut)
       : Promise.resolve(undefined);
   const normal = await loadCut(actionStates.normal.cutOffset);
   const hover = (await loadCut(actionStates.hit.cutOffset)) ?? normal;
@@ -586,12 +588,14 @@ export async function siglusShowSelectionButtons(
     button.style.cssText = `position:absolute;left:${x - originX}px;top:${y - originY}px;width:${itemWidth}px;height:${itemHeight}px;padding:0;border:0;background:transparent;cursor:${isDisabled ? 'default' : 'pointer'};pointer-events:auto;overflow:hidden`;
     let bgCanvas: HTMLCanvasElement | undefined;
     const paintState = (graphic: Graphic | undefined, spec: ButtonActionState) => {
-      if (!bgCanvas || !graphic) return;
+      if (!bgCanvas) return;
+      const hidden = spec.cutOffset < 0;
       const ctx = bgCanvas.getContext('2d');
       ctx?.clearRect(0, 0, itemWidth, itemHeight);
-      ctx?.drawImage(graphic.image, 0, 0);
+      bgCanvas.hidden = hidden;
+      if (!hidden && graphic) ctx?.drawImage(graphic.image, 0, 0);
       bgCanvas.style.translate = spec.dx || spec.dy ? `${spec.dx}px ${spec.dy}px` : '';
-      bgCanvas.style.opacity = spec.alpha < 255 ? String(spec.alpha / 255) : '';
+      bgCanvas.style.opacity = hidden ? '0' : spec.alpha < 255 ? String(spec.alpha / 255) : '';
       const b = 1 + spec.bright / 255 - spec.dark / 255;
       bgCanvas.style.filter =
         Math.abs(b - 1) > 0.005 ? `brightness(${Math.max(0, b).toFixed(3)})` : '';
@@ -1004,11 +1008,19 @@ export async function siglusShowHistory(
     canvas.style.top = '0';
     canvas.style.pointerEvents = 'none';
     const paint = (st: ButtonActionState) => {
+      const hidden = st.cutOffset < 0;
       const g = spec.cuts[Math.max(0, Math.min(spec.cuts.length - 1, st.cutOffset))] ?? spec.frame;
       const ctx = canvas.getContext('2d')!;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(g.image, 0, 0);
+      canvas.hidden = hidden;
+      if (!hidden) ctx.drawImage(g.image, 0, 0);
       canvas.style.translate = st.dx || st.dy ? `${st.dx}px ${st.dy}px` : '';
+      canvas.style.opacity = hidden ? '0' : st.alpha < 255 ? String(st.alpha / 255) : '';
+      const brightness = 1 + st.bright / 255 - st.dark / 255;
+      canvas.style.filter =
+        Math.abs(brightness - 1) > 0.005
+          ? `brightness(${Math.max(0, brightness).toFixed(3)})`
+          : '';
     };
     button.addEventListener('pointerenter', () => {
       paint(spec.actionStates.hit);
@@ -1236,8 +1248,18 @@ export async function siglusShowHistory(
     icon.style.top = '0';
     let paintedSliderCut: Graphic | undefined;
     const paintSliderThumb = (spec: ButtonActionState) => {
-      const cut = sliderCuts[Math.max(0, Math.min(sliderCuts.length - 1, spec.cutOffset))] ?? thumb;
-      if (cut !== paintedSliderCut) {
+      const hidden = spec.cutOffset < 0;
+      const cutIndex = hidden
+        ? 0
+        : Math.max(0, Math.min(sliderCuts.length - 1, spec.cutOffset));
+      const cut = sliderCuts[cutIndex] ?? thumb;
+      if (hidden) {
+        if (paintedSliderCut !== undefined) {
+          paintedSliderCut = undefined;
+          const ctx = icon.getContext?.('2d');
+          if (ctx) ctx.clearRect(0, 0, icon.width, icon.height);
+        }
+      } else if (cut !== paintedSliderCut) {
         paintedSliderCut = cut;
         const ctx = icon.getContext?.('2d');
         if (ctx) {
@@ -1245,7 +1267,18 @@ export async function siglusShowHistory(
           ctx.drawImage(cut.image, 0, 0);
         }
       }
+      icon.hidden = hidden;
       icon.style.translate = spec.dx || spec.dy ? `${spec.dx}px ${spec.dy}px` : '';
+      icon.style.opacity = hidden
+        ? '0'
+        : spec.alpha < 255
+          ? String(spec.alpha / 255)
+          : '';
+      const brightness = 1 + spec.bright / 255 - spec.dark / 255;
+      icon.style.filter =
+        Math.abs(brightness - 1) > 0.005
+          ? `brightness(${Math.max(0, brightness).toFixed(3)})`
+          : '';
     };
     track.addEventListener('pointerenter', () => {
       paintSliderThumb(sliderActionStates.hit);

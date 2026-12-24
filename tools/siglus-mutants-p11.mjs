@@ -331,4 +331,226 @@ export const P11_MUTANTS = [
     target: '  } finally {\n    releaseUnusedObjectMoviesOf(state);\n  }',
     replacement: '  } finally {\n    void state;\n  }',
   },
+
+  // --- Phase 11 slice 05: FLICK_SCENE, BUTTON.ACTION, WORLD/TONECURVE/
+  //     G00BUF/DATABASE, Sunnyside MWND/fonts/global helpers and story clock ---
+  {
+    id: 'p11x.flick-outside-nan',
+    file: 'src/engines/siglus/flick.ts',
+    area: 'flick/regions',
+    description:
+      'FLICK_SCENE outside angle regions skip unordered NaN comparisons like native COMISD at 0x633e58..0x633f3b',
+    target:
+      '    if (Number.isNaN(angle)) continue;\n    if ((angle >= start && angle < end) !== outside) result = key;',
+    replacement: '    if ((angle >= start && angle < end) !== outside) result = key;',
+  },
+  {
+    id: 'p11x.flick-threshold-gt',
+    file: 'src/engines/siglus/flick.ts',
+    area: 'flick/threshold',
+    description:
+      'The 180 mm/s flick threshold at 0x6c08ec is inclusive (comisd + jb), so exactly 180 fires',
+    target: 'if (!(millimetresPerSecond >= 180)) return;',
+    replacement: 'if (!(millimetresPerSecond > 180)) return;',
+  },
+  {
+    id: 'p11x.flick-sampler-zero-tick',
+    file: 'src/engines/siglus/flick.ts',
+    area: 'flick/sampler',
+    description:
+      'SiglusFlickSampler.release exits when the previous tick is zero (0x6c07a5 guard)',
+    target: 'if (!previous?.tick || !latest) return;',
+    replacement: 'if (!previous || !latest) return;',
+  },
+  {
+    id: 'p11x.mouse-up-phase-down',
+    file: 'src/engines/siglus/input-state.ts',
+    area: 'input/mouse-phase',
+    description:
+      '0x6c0770 sets down_up_phase 1->2 on every up leaf without requiring +0x00 down',
+    target:
+      '      } else if (!next) {\n        // 0x6c0770 sets phase 1->2 on every up leaf; it does not inspect +0x00.\n        if (key.downUpPhase === 1) key.downUpPhase = 2;\n      }',
+    replacement:
+      '      } else if (!next && key.down) {\n        if (key.downUpPhase === 1) key.downUpPhase = 2;\n      }',
+  },
+  {
+    id: 'p11x.flick-history-gate',
+    file: 'src/engines/siglus/player-bootstrap.ts',
+    area: 'flick/modal',
+    description:
+      'Open history backlog suppresses FLICK_SCENE dispatch (native modal gate at 0x633d90)',
+    target: '        state.historyOpen ||\n        state.userMessageHidden ||',
+    replacement: '        state.userMessageHidden ||',
+  },
+  {
+    id: 'p11x.button-partial-template',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'button-action/template',
+    description:
+      'BUTTON.ACTION loader parses each state line independently, so HIT/PUSH/SELECT/DISABLE work without NORMAL',
+    target:
+      '    if ((!hasTemplate && !hasPartialTemplate) || !key || !config.has(key)) {',
+    replacement: '    if (!hasTemplate || !key || !config.has(key)) {',
+  },
+  {
+    id: 'p11x.waku-frame-negative',
+    file: 'src/engines/siglus/display-message-flow.ts',
+    area: 'button-action/waku',
+    description:
+      'WAKU frame-action BUTTON.ACTION negative cut offsets hide the canvas instead of clamping to cut 0',
+    target: '      const hiddenCut = rawCut < 0;',
+    replacement: '      const hiddenCut = false;',
+  },
+  {
+    id: 'p11x.selection-negative',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'button-action/selection',
+    description:
+      'Selection button negative HIT/PUSH cut offsets clear and hide the background sprite',
+    target:
+      '      if (!bgCanvas) return;\n      const hidden = spec.cutOffset < 0;\n      const ctx = bgCanvas.getContext(\'2d\');',
+    replacement:
+      "      if (!bgCanvas) return;\n      const hidden = false;\n      const ctx = bgCanvas.getContext('2d');",
+  },
+  {
+    id: 'p11x.history-opacity',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'button-action/history',
+    description:
+      'History button painter applies BUTTON.ACTION alpha as canvas opacity',
+    target: "      canvas.style.opacity = hidden ? '0' : st.alpha < 255 ? String(st.alpha / 255) : '';",
+    replacement: "      canvas.style.opacity = hidden ? '0' : '';",
+  },
+  {
+    id: 'p11x.slider-negative-hide',
+    file: 'src/engines/siglus/display-ui.ts',
+    area: 'button-action/history',
+    description:
+      'History slider thumb hides on a negative BUTTON.ACTION cut offset',
+    target: '      icon.hidden = hidden;',
+    replacement: '      icon.hidden = false;',
+  },
+  {
+    id: 'p11x.compositor-negative-hide',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'button-action/stage',
+    description:
+      'DOM stage object button content hides when BUTTON.ACTION selects a negative cut',
+    target: '            content.hidden = hiddenCut;',
+    replacement: '            content.hidden = false;',
+  },
+  {
+    id: 'p11x.webgl-negative-hide',
+    file: 'src/engines/siglus/display-webgl-stage-assets.ts',
+    area: 'button-action/webgl',
+    description:
+      'WebGL stage button visual maps negative BUTTON.ACTION cut offsets to hidden pattern -1',
+    target: '  if (visual.cut < 0) {',
+    replacement: '  if (false) {',
+  },
+  {
+    id: 'p11x.font-index-order',
+    file: 'src/engines/siglus/display-message-flow.ts',
+    area: 'fonts/order',
+    description:
+      'FONT_FILE slots load in numeric index order regardless of Gameexe Map order',
+    target: '  fontEntries.sort((a, b) => a.index - b.index);',
+    replacement: '  fontEntries.sort((a, b) => b.index - a.index);',
+  },
+  {
+    id: 'p11x.db-empty-missing',
+    file: 'src/engines/siglus/namae-cgtable.ts',
+    area: 'database/empty-slot',
+    description:
+      'A configured DATABASE slot whose file is missing still materializes an empty table with -1 find results',
+    target: '      if (!file) return createEmptySiglusDbs();',
+    replacement: '      if (!file) return undefined;',
+  },
+  {
+    id: 'p11x.db-corrupt-catch',
+    file: 'src/engines/siglus/namae-cgtable.ts',
+    area: 'database/corrupt-slot',
+    description:
+      'A corrupt DATABASE file resolves to the empty table instead of rejecting the slot lookup',
+    target: '      } catch {\n        return createEmptySiglusDbs();\n      }',
+    replacement: '      } catch (error) {\n        throw error;\n      }',
+  },
+  {
+    id: 'p11x.global-sel-mwnd',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'global/sel',
+    description:
+      'Global 19 dispatches through the active MWND selection handler when the receiver provides it (0x55173c -> op5)',
+    target:
+      '        if (typeof state.mwndCommand === \'function\') return state.mwndCommand(command);',
+    replacement: '        if (false) return state.mwndCommand(command);',
+  },
+  {
+    id: 'p11x.mwnd-op5-sel',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/sel',
+    description:
+      'Stage.mwnd op5 executes the native selection command path instead of falling through',
+    target: '      return siglusRunSelbtn(state, command, false);',
+    replacement: '      return undefined;',
+  },
+  {
+    id: 'p11x.pause-message-subtree',
+    file: 'src/engines/siglus/display-present.ts',
+    area: 'mwnd/story-clock',
+    description:
+      'Scene pause freezes descendant message/portrait WAAPI animations through getAnimations({subtree:true})',
+    target: 'state.message ? state.message.getAnimations({subtree: true}) : []',
+    replacement: 'state.message ? state.message.getAnimations() : []',
+  },
+  {
+    id: 'p11x.world-reset-flags',
+    file: 'src/engines/siglus/world-state.ts',
+    area: 'world/reset',
+    description:
+      'World reset clears the four boolean world flags at +0x250..+0x25c (0x617ad0)',
+    target: '  world.flags = [false, false, false, false];',
+    replacement: '  void world.flags;',
+  },
+  {
+    id: 'p11x.world-sub27',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'world/channels',
+    description:
+      'World sub 27 snapshots old channel values before overwriting them (0x56e560)',
+    target: '      world.extraBc = world.values[0]!;',
+    replacement: '      world.extraBc = 0;',
+  },
+  {
+    id: 'p11x.tonecurve-count-negative',
+    file: 'src/formats/siglus/tonecurve.ts',
+    area: 'tonecurve/header',
+    description:
+      'Tonecurve negative record counts still scan the full offset table (only >256 rejects)',
+    target: '  if (view.getInt32(4, true) > curveCount) return curves;',
+    replacement:
+      '  if (view.getInt32(4, true) < 0 || view.getInt32(4, true) > curveCount) return curves;',
+  },
+  {
+    id: 'p11x.g00buf-slot-upper',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'g00buf/bounds',
+    description:
+      'G00BUF slot index is valid only below the configured count (signed jle at 0x561bd0)',
+    target:
+      '      if (slot >= 0 && slot < count)\n        await state.display?.setG00Buffer(slot, op === 0 ? s(0) : undefined);',
+    replacement:
+      '      if (slot >= 0 && slot <= count)\n        await state.display?.setG00Buffer(slot, op === 0 ? s(0) : undefined);',
+  },
+  {
+    id: 'p11x.dbs-check-column-full',
+    file: 'src/formats/siglus/dbs.ts',
+    area: 'database/columns',
+    description:
+      'check_column compares the full type dword, so 0x00010053 is not an S column',
+    target:
+      "    return col.typeCode === 0x56 ? 1 : col.typeCode === 0x53 ? 2 : 0;",
+    replacement:
+      "    return String.fromCharCode(col.typeCode & 0xffff) === 'V' ? 1 : String.fromCharCode(col.typeCode & 0xffff) === 'S' ? 2 : 0;",
+  },
 ];

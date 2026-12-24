@@ -2923,6 +2923,16 @@ export class SiglusPlayer {
     return siglusRunSelbtn(this as unknown as SiglusMwndCommandsState, command, cancelable);
   }
 
+  private async mwndCommand(command: SiglusCommand): Promise<Value | undefined> {
+    const path = [38, 3, -1, this.display?.messageWindow ?? 0, 5];
+    return siglusStageMwndCommand(
+      this as unknown as SiglusMwndCommandsState,
+      command,
+      path,
+      command.args,
+    );
+  }
+
   private async command(command: SiglusCommand): Promise<Argument | undefined> {
     return siglusDispatchCommand(this as unknown as SiglusCommandRouterState, command);
   }

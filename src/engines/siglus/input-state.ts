@@ -149,7 +149,8 @@ export function sampleSiglusMouseKeys(
       // previous down flag (a re-press after mouse.clear kept +0x00 down).
       if (next) {
         if ((key.downUpPhase ?? 0) === 0) key.downUpPhase = 1;
-      } else if (!next && key.down) {
+      } else if (!next) {
+        // 0x6c0770 sets phase 1->2 on every up leaf; it does not inspect +0x00.
         if (key.downUpPhase === 1) key.downUpPhase = 2;
       }
       key.down = next;

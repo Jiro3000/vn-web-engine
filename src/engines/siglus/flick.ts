@@ -68,6 +68,9 @@ export function siglusFlickScene(
     const key = `${prefix}.SCENE`;
     if (!region || !config.has(key)) continue;
     const [start, end, outside = false] = region;
+    // Native 0x633e58..0x633f3b uses ordered COMISD branches; NaN skips
+    // every comparison (for finite angles the predicate is unchanged).
+    if (Number.isNaN(angle)) continue;
     if ((angle >= start && angle < end) !== outside) result = key;
   }
   return result;

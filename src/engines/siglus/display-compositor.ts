@@ -2340,20 +2340,35 @@ export async function siglusAppendObjects(
           let paintGen = 0;
           const applyBtnState = async (spec: ButtonActionState): Promise<void> => {
             const gen = ++paintGen;
-            const cut = Math.max(0, object.pattern + spec.cutOffset);
-            let graphic = object.frames[cut];
-            if (!graphic) {
-              graphic = await objectGraphicOf(state, object.name, cut).catch(() => undefined);
-              if (graphic) object.frames[cut] = graphic;
+            const cut = object.pattern + spec.cutOffset;
+            // Native object draw skips a negative pattern (e.g. BUTTON.ACTION
+            // cut offset -1); hide the whole button rather than clamping cut 0.
+            const hiddenCut = cut < 0;
+            let graphic: Graphic | undefined;
+            if (!hiddenCut) {
+              graphic = object.frames[cut];
+              if (!graphic) {
+                graphic = await objectGraphicOf(state, object.name, cut).catch(() => undefined);
+                if (graphic) object.frames[cut] = graphic;
+              }
+              if (gen !== paintGen) return;
+              graphic ??= frame;
+            } else if (gen !== paintGen) {
+              return;
             }
-            if (gen !== paintGen) return;
-            graphic ??= frame;
+            content.hidden = hiddenCut;
+            if (hiddenCut) content.style.pointerEvents = 'none';
+            else content.style.pointerEvents = supported && !clickDisabled && !ancestorZeroOpacity ? 'auto' : 'none';
             if (canvas) {
               const ctx = canvas.getContext('2d');
               ctx?.clearRect(0, 0, canvas.width, canvas.height);
-              if (graphic.width > 0 && graphic.height > 0) ctx?.drawImage(graphic.image, 0, 0);
+              canvas.hidden = hiddenCut;
+              if (!hiddenCut && graphic) {
+                if (graphic.width > 0 && graphic.height > 0)
+                  ctx?.drawImage(graphic.image, 0, 0);
+              }
               canvas.style.translate = spec.dx || spec.dy ? `${spec.dx}px ${spec.dy}px` : '';
-              canvas.style.opacity = spec.alpha < 255 ? String(spec.alpha / 255) : '';
+              canvas.style.opacity = hiddenCut ? '0' : spec.alpha < 255 ? String(spec.alpha / 255) : '';
               const br = 1 + spec.bright / 255 - spec.dark / 255;
               canvas.style.filter =
                 Math.abs(br - 1) > 0.005 ? `brightness(${Math.max(0, br).toFixed(3)})` : '';

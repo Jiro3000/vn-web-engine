@@ -378,6 +378,11 @@ export async function siglusStageMwndCommand(
       releaseUnusedObjectMoviesOf(state);
       return 0;
     }
+    if (op === 5) {
+      // Native 1.1.141.3 global.sel (19) 0x55173c delegates to the active
+      // MWND receiver's selection handler 0x554ae1 (dispatch index 5+5).
+      return siglusRunSelbtn(state, command, false);
+    }
     if (op === 18) {
       // Wait descriptor 0x19 (0x664d38 -> 0x63ac47 -> 0x685b80)
       // drains pending glyphs without advancing the page or the backlog.

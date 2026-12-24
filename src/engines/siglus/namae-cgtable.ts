@@ -139,6 +139,24 @@ export function recordSiglusCgSeen(state: SiglusNamaeCgTableState, name: string)
  * 0/1/3/4/5/6/7 in 0x55fb30; a missing/unparseable slot yields an empty
  * table whose members return the 0 / '' / -1 defaults.
  */
+function createEmptySiglusDbs(): SiglusDbs {
+  // A configured DATABASE slot whose file is missing/unparseable still
+  // occupies the native slot vector as an empty table: lookups then return
+  // 0 / '' and find_num/find_str return -1 (unlike an unloaded slot whose
+  // indexed access leaves the VM result untouched at 0).
+  return Object.assign(Object.create(SiglusDbs.prototype), {
+    bytes: new Uint8Array(0),
+    rowCount: 0,
+    columnCount: 0,
+    rowIds: [],
+    columns: [],
+    view: new DataView(new ArrayBuffer(0)),
+    dataOffset: 0,
+    stringOffset: 0,
+    encodingType: 0,
+  }) as SiglusDbs;
+}
+
 export async function loadSiglusDatabase(
   state: SiglusNamaeCgTableState,
   index: number,
@@ -154,8 +172,12 @@ export async function loadSiglusDatabase(
         state.game.files.get(`dat/${lower}.dbs`) ??
         state.game.files.get(`dat/${lower}`) ??
         state.game.files.get(`${lower}.dbs`);
-      if (!file) return undefined;
-      return new SiglusDbs(new Uint8Array(await file.read(0, file.size)));
+      if (!file) return createEmptySiglusDbs();
+      try {
+        return new SiglusDbs(new Uint8Array(await file.read(0, file.size)));
+      } catch {
+        return createEmptySiglusDbs();
+      }
     })();
     state.databases.set(index, pending);
   }

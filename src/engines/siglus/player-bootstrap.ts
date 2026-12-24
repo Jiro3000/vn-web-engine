@@ -438,6 +438,7 @@ export function siglusInstallFlickInput(state: SiglusPlayerBootstrapState): void
         !state.wait ||
         !state.systemMenuEnabled ||
         systemCallActiveOf(state) ||
+        state.historyOpen ||
         state.userMessageHidden ||
         (event.target as Element).closest('button, input, textarea') ||
         stage.ownerDocument.getSelection()?.isCollapsed === false

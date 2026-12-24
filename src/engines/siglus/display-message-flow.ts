@@ -360,6 +360,7 @@ export async function siglusPrepareFonts(state: SiglusDisplayMessageFlowState): 
           const parsed = parseNativeInt(fontFileCntRaw, 0);
           return parsed >= 0 && parsed <= 256 ? parsed : 0;
         })();
+  const fontEntries: {index: number; file: ByteSource}[] = [];
   for (const [key, value] of state.config) {
     const fontMatch = /^FONT_FILE\.(\d+)\.NAME$/.exec(key);
     if (!fontMatch) continue;
@@ -367,8 +368,12 @@ export async function siglusPrepareFonts(state: SiglusDisplayMessageFlowState): 
     if (fontFileCount !== undefined && (fontIndex < 0 || fontIndex >= fontFileCount)) continue;
     const name = value.split('"')[1]?.toLowerCase();
     const file = name ? state.files.get(`dat/${name}`) : undefined;
-    if (file) sources.push(file);
+    if (file) fontEntries.push({index: fontIndex, file});
   }
+  // Native FONT_FILE.CNT loader iterates slots 0..CNT-1 in index order;
+  // Map insertion order is arbitrary when Gameexe lines are reordered.
+  fontEntries.sort((a, b) => a.index - b.index);
+  sources.push(...fontEntries.map(({file}) => file));
   const load = async (file: ByteSource, index: number) => {
     const bytes = await file.read(0, file.size, state.signal);
     const [metadata] = await readSfntFontMetadata({
@@ -1042,23 +1047,37 @@ export async function siglusPrepareFrameActions(
     canvas.style.left = '0';
     canvas.style.top = '0';
     canvas.style.pointerEvents = 'none';
-    let paintedGraphic = primaryFrame;
+    let paintedGraphic: Graphic | undefined = primaryFrame;
     let paintedState: ButtonActionState | undefined;
     const applyState = (spec: ButtonActionState, patno: number) => {
-      const cutIndex = Math.max(0, Math.min(frames.length - 1, baseCut + patno + spec.cutOffset));
+      const rawCut = baseCut + patno + spec.cutOffset;
+      // Native pattern selection hides the frame-action sprite when a
+      // BUTTON.ACTION offset selects a negative cut (e.g. -1 DISABLE/HIT).
+      const hiddenCut = rawCut < 0;
+      const cutIndex = hiddenCut ? 0 : Math.max(0, Math.min(frames.length - 1, rawCut));
       const graphic = frames[cutIndex] ?? primaryFrame;
-      if (graphic !== paintedGraphic) {
-        const context = canvas.getContext('2d')!;
-        if (canvas.width !== graphic.width) canvas.width = graphic.width;
-        if (canvas.height !== graphic.height) canvas.height = graphic.height;
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(graphic.image, 0, 0);
-        paintedGraphic = graphic;
+      if (hiddenCut) {
+        canvas.hidden = true;
+        if (paintedGraphic !== undefined) {
+          const context = canvas.getContext('2d');
+          context?.clearRect(0, 0, canvas.width, canvas.height);
+          paintedGraphic = undefined;
+        }
+      } else {
+        canvas.hidden = false;
+        if (graphic !== paintedGraphic) {
+          const context = canvas.getContext('2d')!;
+          if (canvas.width !== graphic.width) canvas.width = graphic.width;
+          if (canvas.height !== graphic.height) canvas.height = graphic.height;
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          context.drawImage(graphic.image, 0, 0);
+          paintedGraphic = graphic;
+        }
       }
       if (spec === paintedState) return graphic;
       paintedState = spec;
       canvas.style.translate = spec.dx || spec.dy ? `${spec.dx}px ${spec.dy}px` : '';
-      canvas.style.opacity = spec.alpha < 255 ? String(spec.alpha / 255) : '';
+      canvas.style.opacity = hiddenCut ? '0' : spec.alpha < 255 ? String(spec.alpha / 255) : '';
       const brightness = 1 + spec.bright / 255 - spec.dark / 255;
       canvas.style.filter =
         Math.abs(brightness - 1) > 0.005 ? `brightness(${Math.max(0, brightness).toFixed(3)})` : '';

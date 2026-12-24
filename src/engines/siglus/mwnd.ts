@@ -620,11 +620,21 @@ export function parseButtonActionStates(
     defaultCut: number,
     hasTemplate: boolean,
   ): ButtonActionState => {
-    const key =
+    const actionPrefix =
       actionIndex !== undefined && actionIndex >= 0
-        ? `BUTTON.ACTION.${String(actionIndex).padStart(3, '0')}.${suffix}`
+        ? `BUTTON.ACTION.${String(actionIndex).padStart(3, '0')}.`
         : '';
-    if (!hasTemplate || !key || !config.has(key)) {
+    const key = actionPrefix ? `${actionPrefix}${suffix}` : '';
+    // Native loader 0x69dc08..0x69e05d parses each state line independently
+    // into the pre-initialized 256-entry table, so HIT/PUSH/SELECT/DISABLE
+    // lines are honored even when NORMAL is absent.
+    const hasPartialTemplate =
+      Boolean(actionPrefix) &&
+      (config.has(actionPrefix + 'HIT') ||
+        config.has(actionPrefix + 'PUSH') ||
+        config.has(actionPrefix + 'DISABLE') ||
+        config.has(actionPrefix + 'SELECT'));
+    if ((!hasTemplate && !hasPartialTemplate) || !key || !config.has(key)) {
       return {cutOffset: defaultCut, dx: 0, dy: 0, alpha: 255, bright: 0, dark: 0};
     }
     const [cutOffset, dx, dy, alpha, bright, dark] = parseNumbers(config, key, [

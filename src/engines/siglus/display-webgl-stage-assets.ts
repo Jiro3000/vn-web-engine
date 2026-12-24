@@ -454,7 +454,7 @@ export function siglusResolveButtonVisualState(
     return undefined;
   }
   return {
-    cut: Math.max(0, object.pattern + spec.cutOffset),
+    cut: object.pattern + spec.cutOffset,
     dx: spec.dx,
     dy: spec.dy,
     alpha: spec.alpha,
@@ -476,6 +476,30 @@ export function siglusApplyButtonVisualStateToObject(
 ): DrawObject {
   const visual = siglusResolveButtonVisualState(state, object);
   if (!visual) return object;
+  const baseTransparency = object.transparency ?? 255;
+  const nextTransparency =
+    visual.alpha < 255 ? Math.trunc((baseTransparency * visual.alpha) / 255) : baseTransparency;
+  const baseColor = object.colorProps;
+  const nextColorProps =
+    visual.bright !== 0 || visual.dark !== 0
+      ? {
+          ...baseColor,
+          bright: Math.max(0, Math.min(255, (baseColor?.bright ?? 0) + visual.bright)),
+          dark: Math.max(0, Math.min(255, (baseColor?.dark ?? 0) + visual.dark)),
+        }
+      : baseColor;
+  if (visual.cut < 0) {
+    // Negative action cut offsets hide the button sprite (pattern < 0 skips
+    // frame-clock draw and hit testing; never clamp to cut 0).
+    return {
+      ...object,
+      pattern: -1,
+      x: object.x + visual.dx,
+      y: object.y + visual.dy,
+      transparency: nextTransparency,
+      ...(nextColorProps ? {colorProps: nextColorProps} : {}),
+    };
+  }
   let pattern = object.pattern;
   if (visual.cut !== object.pattern) {
     const cutFrame = object.frames?.[visual.cut];
@@ -504,18 +528,6 @@ export function siglusApplyButtonVisualStateToObject(
       }
     }
   }
-  const baseTransparency = object.transparency ?? 255;
-  const nextTransparency =
-    visual.alpha < 255 ? Math.trunc((baseTransparency * visual.alpha) / 255) : baseTransparency;
-  const baseColor = object.colorProps;
-  const nextColorProps =
-    visual.bright !== 0 || visual.dark !== 0
-      ? {
-          ...baseColor,
-          bright: Math.max(0, Math.min(255, (baseColor?.bright ?? 0) + visual.bright)),
-          dark: Math.max(0, Math.min(255, (baseColor?.dark ?? 0) + visual.dark)),
-        }
-      : baseColor;
   return {
     ...object,
     pattern,

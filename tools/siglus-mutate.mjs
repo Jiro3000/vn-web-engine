@@ -123,6 +123,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-fortune-angelbeats-save-equivalence.test.mjs',
   'tests/siglus-mid-transition-equivalence.test.mjs',
   'tests/siglus-summer-pockets-save-equivalence.test.mjs',
+  'tests/siglus-summer-pockets-subsystems.test.mjs',
   'tests/siglus-nested-child-objects-parity.test.mjs',
   'tests/siglus-excall-isolation-equivalence.test.mjs',
   'tests/siglus-backlog-quickload-equivalence.test.mjs',
