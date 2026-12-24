@@ -66,10 +66,11 @@ accepts `SIGLUS_SPRB_DIR` to override the path in `tools/siglus-profiles/sprb.js
 
 ```sh
 npm run build
-node --test tests/siglus-sprb.test.mjs tests/siglus-webgl-hit-test.test.mjs
+node --test tests/siglus-sprb.test.mjs tests/siglus-sprb-assets-minigames.test.mjs tests/siglus-webgl-hit-test.test.mjs
 node tools/siglus-contract-audit.mjs --strict
 node tools/siglus-save-equivalence-fuzzer.mjs --game sprb --strict --save-at 37 --advance 13
-node tools/siglus-corpus-sweep.mjs --game=sprb --scenes --choices --excall --webgl-snapshots --assets --g00-limit=200
+node tools/siglus-corpus-sweep.mjs --game=sprb --assets
+node tools/siglus-corpus-sweep.mjs --game=sprb --scenes --choices --excall --webgl-snapshots
 ```
 
 The archive contains 517 scenes (419 story, 98 underscore/system), 5,258,997
@@ -134,7 +135,13 @@ The sweep also records 24 bare-entry missing-graphic warnings
 (`80_神社0006`, `90_卓球シナリオ`, `rb30_識_0808_u7/u9`, `smp_capture`,
 `__sys_day_change`); they are layered composites whose base names are absent
 from the shipped G00 set or blank base strings, tolerated by the native
-empty-album load path. Missing-audio references are zero.
+empty-album load path. Direct-entry minigame runs add caller-incomplete
+table-tennis composites (`_rb_mng_table_tennis` entries 3/4, result,
+staffroll, `_mng_table_tennis`); `docs/siglus/corpus-sweep-report.md`
+classifies them against the shipped files. Missing-audio references are zero;
+the only unshipped Gameexe BGM row is `bgm97` (unreferenced, with shipped
+`bgm97b.owp`). The full `--assets` sweep decodes every one of the 7,464 G00
+files without a `--g00-limit` and reports zero decoder failures.
 
 ## Browser verification
 
