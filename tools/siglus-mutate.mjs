@@ -173,6 +173,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-gameexe-remaining-143-coverage.test.mjs',
   'tests/siglus-sp-coverage-direct.test.mjs',
   'tests/siglus-sp-coverage-child-d1.test.mjs',
+  'tests/siglus-sp-coverage-child-d23.test.mjs',
   'tests/video-siglus-omv-playback.test.mjs',
   'tests/video-stream-and-wmv.test.mjs',
   'tests/audio-mixer-transport.test.mjs',

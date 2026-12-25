@@ -2487,6 +2487,7 @@ export function buildLedger({
     'tests/siglus-interactions-w2-lane4.test.mjs',
     'tests/siglus-sp-coverage-direct.test.mjs',
     'tests/siglus-sp-coverage-child-d1.test.mjs',
+    'tests/siglus-sp-coverage-child-d23.test.mjs',
   ];
   const hasInteractionSuite = INTERACTION_SUITE_FILES.some((f) => testFiles.includes(f));
   const interactionText = INTERACTION_SUITE_FILES.filter((f) => testFiles.includes(f))

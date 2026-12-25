@@ -405,6 +405,10 @@ export function siglusObjectAddress(
   let parent: DrawObject | undefined;
   while (path[index] === -1 && path[index + 2] === 93) {
     const id = path[index + 1]!;
+    // Native child lookup 0x55ce70 rejects negative ids before the vector
+    // bound check (`js` at 0x55cea3; SSR 0x558160 `js` at 0x558194), so a
+    // negative id never resolves or materializes a nested child.
+    if (id < 0) return {page, index, missingParent: true};
     parent = page.get(id);
     if (!parent && path[index + 3] === 4 && path.length === index + 4) {
       parent = emptyDrawObject();
@@ -413,6 +417,10 @@ export function siglusObjectAddress(
     if (!parent) return {page, index, missingParent: true};
     page = parent.children ??= new Map();
     index += 3;
+  }
+  if (path[index] === -1 && path[index + 1] !== undefined && path[index + 1]! < 0) {
+    // The final objectlist element resolves through the same signed lookup.
+    return {page, index, missingParent: true};
   }
   return {page, index, parent};
 }

@@ -1551,4 +1551,110 @@ export const P11_MUTANTS = [
     replacement:
       "    const rk = property === 15 ? 'rotateX' : property === 16 ? 'rotateZ' : 'rotateZ';",
   },
+  // Phase 11 slice 08: depth-2/depth-3 nested child-object closure
+  // (recursive signed child lookup, deep handlers and dirty tracking).
+  {
+    id: 'p11f.child-negative-id-loop',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/child-resolution',
+    description:
+      'Nested child traversal rejects negative ids before Map lookup/resize materialization (0x55ce70 js at 0x55cea3; SSR 0x558160 js at 0x558194; prop:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.3)',
+    target: '    if (id < 0) return {page, index, missingParent: true};',
+    replacement: '    if (false) return {page, index, missingParent: true};',
+  },
+  {
+    id: 'p11f.child-negative-id-final',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/child-resolution',
+    description:
+      'Final nested objectlist element resolves through the same signed child lookup and rejects negative ids (prop:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.3; 0x55cea3)',
+    target:
+      '  if (path[index] === -1 && path[index + 1] !== undefined && path[index + 1]! < 0) {\n    // The final objectlist element resolves through the same signed lookup.\n    return {page, index, missingParent: true};\n  }',
+    replacement:
+      '  if (false && path[index] === -1 && path[index + 1] !== undefined && path[index + 1]! < 0) {\n    // The final objectlist element resolves through the same signed lookup.\n    return {page, index, missingParent: true};\n  }',
+  },
+  {
+    id: 'p11f.pixel-channel-100',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage.object/pixel',
+    description:
+      'get_pixel_color_a (100) reads the alpha channel 3 on a depth-2 child (cmd:38.2.-1.*.93.-1.*.93.-1.*.100, 0x55aa4b)',
+    target:
+      '    const channel = (command === 100 ? 3 : command - 101) as 0 | 1 | 2 | 3;',
+    replacement:
+      '    const channel = (command === 100 ? 0 : command - 101) as 0 | 1 | 2 | 3;',
+  },
+  {
+    id: 'p11f.mask-prop-145',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/mask',
+    description:
+      'mask property 145 stores the raw slot index on a depth-2 child (prop:38.2.-1.*.93.-1.*.93.-1.*.145, 0x55a0e2)',
+    target:
+      '    const next = Number(value) | 0;\n    if (value !== undefined && object.mask !== next) {\n      object.mask = next;\n      markObjectsDirtyOf(state, path);\n    }\n    return object.mask ?? -1;',
+    replacement:
+      '    const next = Number(value) | 0;\n    if (value !== undefined && object.mask !== next) {\n      object.mask = 0;\n      markObjectsDirtyOf(state, path);\n    }\n    return object.mask ?? -1;',
+  },
+  {
+    id: 'p11f.source-clip-enabled-prop-149',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/source-clip',
+    description:
+      'source_clip_enabled property 149 stores the setne boolean on a depth-2 child (prop:38.2.-1.*.93.-1.*.93.-1.*.149, 0x55a183)',
+    target:
+      '    if (value !== undefined && Boolean(object.sourceClipEnabled) !== Boolean(value)) {\n      object.sourceClipEnabled = Boolean(value);',
+    replacement:
+      '    if (value !== undefined && Boolean(object.sourceClipEnabled) !== Boolean(value)) {\n      object.sourceClipEnabled = false;',
+  },
+  {
+    id: 'p11f.button-state-getter-118',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage.object/button-state',
+    description:
+      'get_button_state (118) reports the depth-3 child disable/select state as 4/3 (cmd:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.118, 0x55c519)',
+    target:
+      "export function siglusGetObjectButtonState(object: DrawObject | undefined): number {\n  if (object?.disabled || object?.buttonState === 'disable') return 4;\n  return object?.buttonState === 'select' ? 3 : 0;\n}",
+    replacement:
+      'export function siglusGetObjectButtonState(object: DrawObject | undefined): number {\n  void object;\n  return 0;\n}',
+  },
+  {
+    id: 'p11f.create-string-xy-39',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'stage.object/create-string',
+    description:
+      'create_string (39) at depth 3 stores x/y from args 2/3 on the great-grandchild (cmd:38.2.-1.*.93.-1.*.93.-1.*.93.-1.*.39, 0x55ae7a)',
+    target:
+      "      type: 3,\n      name: '',\n      frames: [],\n      x: n(2) | 0,\n      y: n(3) | 0,\n      visible: args.length >= 2 ? Boolean(n(1)) : false,\n      pattern: 0,\n      text: {",
+    replacement:
+      "      type: 3,\n      name: '',\n      frames: [],\n      x: n(3) | 0,\n      y: n(2) | 0,\n      visible: args.length >= 2 ? Boolean(n(1)) : false,\n      pattern: 0,\n      text: {",
+  },
+  {
+    id: 'p11f.child-count-query-93-3',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage.object/child-list',
+    description:
+      'Child-list count query 93.3 computes max child key + 1 when no childCount is stored (cmd:38.2.-1.*.93.-1.*.93.-1.*.93.3, 0x559329)',
+    target: '    return parent?.childCount ?? Math.max(-1, ...page.keys()) + 1;',
+    replacement: '    return parent?.childCount ?? Math.max(-1, ...page.keys());',
+  },
+  {
+    id: 'p11f.change-file-name-53',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage.object/change-file',
+    description:
+      'change_file (53) renames the depth-2 grandchild and reloads its current pattern (cmd:38.2.-1.*.93.-1.*.93.-1.*.53, 0x55baa5)',
+    target:
+      "    const name = String(args[0] ?? '');\n    object.name = name;\n    object.frames = [];",
+    replacement:
+      "    const name = String(args[0] ?? '');\n    object.name = '';\n    object.frames = [];",
+  },
+  {
+    id: 'p11f.center-y-prop-7',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/center',
+    description:
+      'center_y property 7 writes the y lane on a depth-2 child without corrupting center_x (prop:38.2.-1.*.93.-1.*.93.-1.*.7, 0x5553c0)',
+    target: '        object.center = property === 6 ? [next, cur[1]] : [cur[0], next];',
+    replacement: '        object.center = property === 6 ? [next, cur[1]] : [next, cur[0]];',
+  },
 ];
