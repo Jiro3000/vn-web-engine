@@ -100,16 +100,16 @@ sweep runs all 419 story scenes (including `00_シナリオフロー`, `10_プ�
 remaining 74 helper/start/menu underscore scenes (98 underscore/system scenes
 total). All 517 scenes are present: 419 story, 97 system, and `_start`.
 
-| Sweep result | Count |
-| --- | --- |
-| Story runs (incl. alt-branch picks) | 573 (140 alt-branch) |
-| Story commands / pages | 5,601,151 / 66,700 |
-| EXCALL commands | 32,730 |
-| WebGL2 snapshots (story + EXCALL) | 209,954 + 8 |
-| WebGL2 quads / hit probes | 245,847 / 629,862 |
-| NaN/Infinity geometry, WebGL2 violations/errors | 0 |
-| Unhandled commands/properties, unknown display calls | 0 / 0 / 0 |
-| EXCALL post-free leaks | 0 |
+| Sweep result                                         | Count                |
+| ---------------------------------------------------- | -------------------- |
+| Story runs (incl. alt-branch picks)                  | 573 (140 alt-branch) |
+| Story commands / pages                               | 5,601,151 / 66,700   |
+| EXCALL commands                                      | 32,730               |
+| WebGL2 snapshots (story + EXCALL)                    | 209,954 + 8          |
+| WebGL2 quads / hit probes                            | 245,847 / 629,862    |
+| NaN/Infinity geometry, WebGL2 violations/errors      | 0                    |
+| Unhandled commands/properties, unknown display calls | 0 / 0 / 0            |
+| EXCALL post-free leaks                               | 0                    |
 
 Targeted runs also cover every non-zero scene entry index (1,470 runs across
 all 517 scenes with route/scene flags seeded: 6,539,235 commands, 72,911
@@ -145,14 +145,14 @@ files without a `--g00-limit` and reports zero decoder failures.
 
 ## Verified coverage
 
-| Area | Verified coverage |
-| --- | --- |
-| Assets | 7,464/7,464 `.g00` files decoded; 91/91 `.omv` (87 mode 1, 4 mode 2), 2/2 `.wmv`, 11/11 `.dbs`, 413/413 `.ovk` (42,524 entries), 68/68 `.owp`, 6/6 `.gan`, `dat/mode.cgm` (304 entries) and `dat/tcdata.tcr` (7 curves) validated with zero decoder failures. The Gameexe BGM table has 74 rows with 73 shipped files; the sole absent row `bgm97` is unreferenced by any scene and its shipped variant `bgm97b.owp` is present. |
-| Scenes | 517/517 pack scenes (419 story, 97 system, `_start`), 5,258,997 instructions, 917 command paths and 5,241,598 stack-reached instructions. All 11 `00_シナリオフロー` entry points, all 36 `99_マップ選択` entry indices across two flag sets and two choice picks, 22 representative route-prefix scenes, all 98 underscore/system scenes, and 1,470 targeted entry runs over all 517 scenes complete with zero unhandled commands/properties, NaN geometry, WebGL2 violations or EXCALL leaks. |
-| Minigames and systems | Every shipped Table Tennis scene/entry (singles, partner select, free match, tournament/rally, legacy `_mng_table_tennis`, `rb90_卓球シナリオ`, `90_卓球シナリオ`) and all 10 Table Tennis feature/export scenes; all 14 Shimamon/Shimaking entry/pick flows plus capture, feed, deck, battle, library, ranking, user-data and export probes; all 7 `sfight_*.dbs` tables over every row and column; all 36 island map entries, both day-change scenes, shopping, record menus, extras, CG table and capture branches. |
-| Save equivalence | Mounted save/reload parity across 9 SPRB route checkpoints, 10 `80_神社` object-churn scenes, the `90_卓球シナリオ` active-voice triple across `koe_stop`, and 9 menu/island/minigame/EXCALL command-boundary round-trips; synthetic save-restore tests cover active voices, no-save slot 512, WAKU swaps, front/back message object pages, continuation pauses and EXCALL clocks. |
-| Mutation | The complete catalog of 3,126 mutants is killed: 3,126/3,126 (100%, 0 surviving, 0 equivalent, 0 invalid, 0 timed_out), including 320 P11 mutants for Summer Pockets save/restore, nested child objects, subsystems, ledger coverage and SPRB/Sunnyside regressions. Published in `docs/siglus/mutation-report.json`. |
-| Ledger and native evidence | 2,314 entries, `Stale=0`; all 2,208 actionable entries carry 100% unit, interaction, mutation and native-verification coverage, and all 2,314 entries are statically verified and unit tested. |
+| Area                       | Verified coverage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Assets                     | 7,464/7,464 `.g00` files decoded; 91/91 `.omv` (87 mode 1, 4 mode 2), 2/2 `.wmv`, 11/11 `.dbs`, 413/413 `.ovk` (42,524 entries), 68/68 `.owp`, 6/6 `.gan`, `dat/mode.cgm` (304 entries) and `dat/tcdata.tcr` (7 curves) validated with zero decoder failures. The Gameexe BGM table has 74 rows with 73 shipped files; the sole absent row `bgm97` is unreferenced by any scene and its shipped variant `bgm97b.owp` is present.                                                                                       |
+| Scenes                     | 517/517 pack scenes (419 story, 97 system, `_start`), 5,258,997 instructions, 917 command paths and 5,241,598 stack-reached instructions. All 11 `00_シナリオフロー` entry points, all 36 `99_マップ選択` entry indices across two flag sets and two choice picks, 22 representative route-prefix scenes, all 98 underscore/system scenes, and 1,470 targeted entry runs over all 517 scenes complete with zero unhandled commands/properties, NaN geometry, WebGL2 violations or EXCALL leaks.                        |
+| Minigames and systems      | Every shipped Table Tennis scene/entry (singles, partner select, free match, tournament/rally, legacy `_mng_table_tennis`, `rb90_卓球シナリオ`, `90_卓球シナリオ`) and all 10 Table Tennis feature/export scenes; all 14 Shimamon/Shimaking entry/pick flows plus capture, feed, deck, battle, library, ranking, user-data and export probes; all 7 `sfight_*.dbs` tables over every row and column; all 36 island map entries, both day-change scenes, shopping, record menus, extras, CG table and capture branches. |
+| Save equivalence           | Mounted save/reload parity across 9 SPRB route checkpoints, 10 `80_神社` object-churn scenes, the `90_卓球シナリオ` active-voice triple across `koe_stop`, and 9 menu/island/minigame/EXCALL command-boundary round-trips; synthetic save-restore tests cover active voices, no-save slot 512, WAKU swaps, front/back message object pages, continuation pauses and EXCALL clocks.                                                                                                                                     |
+| Mutation                   | The complete catalog of 3,126 mutants is killed: 3,126/3,126 (100%, 0 surviving, 0 equivalent, 0 invalid, 0 timed_out), including 320 P11 mutants for Summer Pockets save/restore, nested child objects, subsystems, ledger coverage and SPRB/Sunnyside regressions. Published in `docs/siglus/mutation-report.json`.                                                                                                                                                                                                  |
+| Ledger and native evidence | 2,314 entries, `Stale=0`; all 2,208 actionable entries carry 100% unit, interaction, mutation and native-verification coverage, and all 2,314 entries are statically verified and unit tested.                                                                                                                                                                                                                                                                                                                         |
 
 ```sh
 npm run build

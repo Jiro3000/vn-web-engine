@@ -306,10 +306,16 @@ function frameBytes(step) {
     i32(10);
     i32(v);
   };
-  step({bytes, u8, i32, pushInt, wordOp: (op, ...words) => {
-    bytes.push(op);
-    for (const word of words) i32(word);
-  }});
+  step({
+    bytes,
+    u8,
+    i32,
+    pushInt,
+    wordOp: (op, ...words) => {
+      bytes.push(op);
+      for (const word of words) i32(word);
+    },
+  });
   return bytes;
 }
 
@@ -480,9 +486,7 @@ test('active koe: message/koe play records all three lanes and getters preserve 
   // Native koe_stop (0x551622) leaves the active triple untouched.
   for (const root of [159, 160, 161])
     assert.ok(
-      typeof state.activeKoeNo === 'number' &&
-        root >= 159 &&
-        root <= 161,
+      typeof state.activeKoeNo === 'number' && root >= 159 && root <= 161,
       'triple values remain readable',
     );
   await executeSiglusKoeCommand(state, 68, voiceCmd([100]), 0);
@@ -522,10 +526,7 @@ test('active koe: router 159/160/161, syscom replay/clear and save controls roun
     [9001, 77, 1],
   );
   await siglusSyscomCommand(state, 293, {path: [63, 293], args: [], named: []});
-  assert.deepEqual(
-    [state.lastKoeNo, state.lastKoeChar],
-    [-1, -1],
-  );
+  assert.deepEqual([state.lastKoeNo, state.lastKoeChar], [-1, -1]);
   assert.deepEqual(
     [state.activeKoeNo, state.activeKoeCharaNo, state.activeKoeJitanFlag],
     [-1, -1, 0],
@@ -641,8 +642,14 @@ test('globals: case 8 applies saved WAKU, 9/21/156 route to MWND, 19 falls back,
   await siglusDispatchCommand(state, {path: [21], args: [], named: []});
   await siglusDispatchCommand(state, {path: [156], args: ['Alias'], named: []});
   assert.equal(await siglusDispatchCommand(state, {path: [19], args: ['Yes'], named: []}), 7);
-  assert.deepEqual(calls.filter(([kind]) => kind === 'name'), [['name', 'Alias!']]);
-  assert.deepEqual(calls.filter(([kind]) => kind === 'selbtn'), [['selbtn', ['Yes'], false]]);
+  assert.deepEqual(
+    calls.filter(([kind]) => kind === 'name'),
+    [['name', 'Alias!']],
+  );
+  assert.deepEqual(
+    calls.filter(([kind]) => kind === 'selbtn'),
+    [['selbtn', ['Yes'], false]],
+  );
 
   // Global 75 default and value.
   assert.equal(await siglusDispatchCommand(state, {path: [75], args: [], named: []}), '');
@@ -723,19 +730,16 @@ test('hit-test: composed transparency 0 skips direct and recursive button hits (
   assert.equal(SIGLUS_HIT_TEST_VA.transparencyZeroSkip, 0x5fc8d5);
   assert.equal(siglusHitTestQuad(10, 10, quad, info), null);
   assert.equal(siglusHitTestQuad(10, 10, {...quad, transparency: 1}, info)?.button.id, 1);
-  assert.equal(siglusHitTestQuads(10, 10, [quad], () => info), null);
+  assert.equal(
+    siglusHitTestQuads(10, 10, [quad], () => info),
+    null,
+  );
   let resolved = 0;
   assert.equal(
-    siglusHitTestDrawObjects(
-      10,
-      10,
-      [{...makeCompositorSprite(), transparency: 0}],
-      1000,
-      () => {
-        resolved++;
-        return info;
-      },
-    ),
+    siglusHitTestDrawObjects(10, 10, [{...makeCompositorSprite(), transparency: 0}], 1000, () => {
+      resolved++;
+      return info;
+    }),
     null,
   );
   assert.equal(resolved, 0, 'zero-transparency subtree is skipped before resolve');
@@ -1218,7 +1222,9 @@ test('save-restore: legacy validation, migration retention, unreadable recovery 
   await store.update((records) => {
     records.set(
       'saves:3',
-      new TextEncoder().encode(JSON.stringify({version: 1, title: 'newer', vm: {}, message: {}, stage: [], cast: []})),
+      new TextEncoder().encode(
+        JSON.stringify({version: 1, title: 'newer', vm: {}, message: {}, stage: [], cast: []}),
+      ),
     );
     records.set(
       'saves:1',
@@ -1408,7 +1414,15 @@ function makeCompositorState(doc, overrides = {}) {
     objectButtonViews: new WeakMap(),
     objectGraphicCalls: [],
     nodeCalls: 0,
-    objectGraphic: async (name) => ({width: 1, height: 1, x: 0, y: 0, centerX: 0, centerY: 0, image: {name}}),
+    objectGraphic: async (name) => ({
+      width: 1,
+      height: 1,
+      x: 0,
+      y: 0,
+      centerX: 0,
+      centerY: 0,
+      image: {name},
+    }),
     node(graphic) {
       const canvas = doc.createElement('canvas');
       canvas.width = graphic.width;
@@ -1473,8 +1487,7 @@ function makeMwndState(doc, overrides = {}) {
       stage: {style: {}},
       openMessage: async (anime) => calls.push(['openMessage', anime]),
       closeMessage: () => calls.push(['closeMessage']),
-      closeMessageWithAnimation: async (anime) =>
-        calls.push(['closeMessageWithAnimation', anime]),
+      closeMessageWithAnimation: async (anime) => calls.push(['closeMessageWithAnimation', anime]),
       isMessageOpen: () => true,
       clearText: () => calls.push(['clearText']),
       name: (value) => calls.push(['name', value]),
@@ -1588,12 +1601,13 @@ test('mwnd: op0 rebuilds frame/name overrides, clears pages/files and keeps back
   state.messageFilterFiles.set(0, 'custom_filter');
   assert.equal(await mwndCmd(state, 0, 80), 'custom_frame');
   assert.equal(await mwndCmd(state, 0, 83), 'custom_filter');
-  const back = (op) => siglusStageMwndCommand(
-    state,
-    {path: [37, 3, -1, 0, op], args: [], named: [], scene: 'main', line: 1},
-    [37, 3, -1, 0, op],
-    [],
-  );
+  const back = (op) =>
+    siglusStageMwndCommand(
+      state,
+      {path: [37, 3, -1, 0, op], args: [], named: [], scene: 'main', line: 1},
+      [37, 3, -1, 0, op],
+      [],
+    );
   assert.equal(await back(80), 'waku0');
   assert.equal(await back(83), 'filter0');
   // Only members 30/31/80/83 are accepted on the back page.
@@ -1629,7 +1643,10 @@ test('mwnd: guarded begin, alias name expansion, async reveal wait, close finish
   await mwndCmd(state, 0, 49);
   assert.equal(begun, 1, 'pending text guards a duplicate begin');
   await mwndCmd(state, 0, 85, ['ALIAS']);
-  assert.deepEqual(state.calls.filter(([kind]) => kind === 'name'), [['name', 'SPEAKER']]);
+  assert.deepEqual(
+    state.calls.filter(([kind]) => kind === 'name'),
+    [['name', 'SPEAKER']],
+  );
   await mwndCmd(state, 0, 64);
   assert.deepEqual(
     state.calls.filter(([kind]) => kind === 'finishMessageClose'),
@@ -1654,13 +1671,20 @@ test('mwnd: guarded begin, alias name expansion, async reveal wait, close finish
   assert.equal(settled, true);
 
   // Path 32.-1.*.41 restores visible/pattern/x/y from a staged child object.
-  state.objects[0].set(512, {children: new Map([[7, {
-    visible: true,
-    pattern: 5,
-    x: 11,
-    y: 22,
-    frames: [],
-  }]])});
+  state.objects[0].set(512, {
+    children: new Map([
+      [
+        7,
+        {
+          visible: true,
+          pattern: 5,
+          x: 11,
+          y: 22,
+          frames: [],
+        },
+      ],
+    ]),
+  });
   state.calls.length = 0;
   const buttonPath = [38, 3, -1, 0, 32, -1, 4, 41];
   assert.equal(
@@ -1753,7 +1777,6 @@ test('display: setMessageWakus guards, finishMessageClose gating, solid filter -
   finishState.messageVisibilityAnimation = undefined;
   finish();
   assert.equal(closeCalls, 1, 'no close animation leaves the window alone');
-
 });
 
 test('display-mwnd: solid filter follows index >= 0 and button count/pointer use live mwndLayout', () => {
@@ -1767,11 +1790,13 @@ test('display-mwnd: solid filter follows index >= 0 and button count/pointer use
   const message = {
     style: {},
     hidden: false,
-    ownerDocument: {createElement: () => {
-      const el = makeEl();
-      created.push(el);
-      return el;
-    }},
+    ownerDocument: {
+      createElement: () => {
+        const el = makeEl();
+        created.push(el);
+        return el;
+      },
+    },
     prepend(el) {
       created.push(el);
     },
@@ -1791,8 +1816,28 @@ test('display-mwnd: solid filter follows index >= 0 and button count/pointer use
       ['WAKU.000.BTN.000.TYPE', '1'],
     ]),
     wakuAssets: new Map([
-      [0, {config: {filterColor: [40, 50, 60, 200], filterMargin: [0, 0, 0, 0], filterConfigColor: true, filterConfigTr: true}}],
-      [2, {config: {filterColor: [40, 50, 60, 200], filterMargin: [0, 0, 0, 0], filterConfigColor: true, filterConfigTr: true}}],
+      [
+        0,
+        {
+          config: {
+            filterColor: [40, 50, 60, 200],
+            filterMargin: [0, 0, 0, 0],
+            filterConfigColor: true,
+            filterConfigTr: true,
+          },
+        },
+      ],
+      [
+        2,
+        {
+          config: {
+            filterColor: [40, 50, 60, 200],
+            filterMargin: [0, 0, 0, 0],
+            filterConfigColor: true,
+            filterConfigTr: true,
+          },
+        },
+      ],
     ]),
     frameActionsByWaku: new Map([
       [2, [{action: {id: 1}, pointerState: 'hit', button: {disabled: false}}]],
@@ -1801,7 +1846,8 @@ test('display-mwnd: solid filter follows index >= 0 and button count/pointer use
     mountFrameActions() {},
   };
   siglusApplyMessageFrame(state, 2);
-  const solid = created.find((el) => el.dataset?.siglusWakuFilterSolid === '1') ??
+  const solid =
+    created.find((el) => el.dataset?.siglusWakuFilterSolid === '1') ??
     created.find((el) => el.style?.backgroundColor);
   assert.ok(solid);
   assert.equal(solid.hidden, false);
@@ -1895,7 +1941,10 @@ test('message-text: centered nameplate width conditions and message layer scope'
     stage: doc.createElement('div'),
     webglPresenter: {},
   });
-  const sprite = makeCompositorSprite({visible: true, frames: [{image: {}, width: 10, height: 10}]});
+  const sprite = makeCompositorSprite({
+    visible: true,
+    frames: [{image: {}, width: 10, height: 10}],
+  });
   await siglusDisplayShowMessageObjects(state, [sprite]);
   assert.equal(
     state.messageObjects.querySelectorAll('canvas').length,
@@ -2135,13 +2184,12 @@ test('wipe-pipeline: staged back message sprites promote only in-range windows w
     stageEffects: new Map(),
     systemOption: () => false,
   };
-  await siglusWipe(
-    state,
-    0,
-    undefined,
-    0,
-    {startOrder: 0, endOrder: 0, startLayer: -2147483648, endLayer: 2147483647},
-  );
+  await siglusWipe(state, 0, undefined, 0, {
+    startOrder: 0,
+    endOrder: 0,
+    startLayer: -2147483648,
+    endLayer: 2147483647,
+  });
   const promoted = state.messageObjects.get(0).get(1);
   assert.equal(promoted.name, 'staged-in');
   assert.notEqual(promoted, stagedIn, 'front page receives a wipe copy');
@@ -2151,7 +2199,11 @@ test('wipe-pipeline: staged back message sprites promote only in-range windows w
   assert.equal(state.backMessageObjects.has(0), false, 'in-range staged page is removed');
   assert.equal(state.backMessageObjects.get(2).get(1), stagedOut, 'out-of-range page stays staged');
   assert.equal(state.messageObjects.has(2), false);
-  assert.equal(state.messageObjectsDirty, true, 'current window promotion marks message objects dirty');
+  assert.equal(
+    state.messageObjectsDirty,
+    true,
+    'current window promotion marks message objects dirty',
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -2258,14 +2310,7 @@ test('object media/properties: back message pages walk, stage separately, and ex
       },
     },
   };
-  assert.equal(
-    await siglusProperty(
-      pages,
-      [37, 3, -1, 0, 30, -1, 4, 3],
-      41,
-    ),
-    41,
-  );
+  assert.equal(await siglusProperty(pages, [37, 3, -1, 0, 30, -1, 4, 3], 41), 41);
   assert.equal(pages.backMessageObjects.get(0).get(4).x, 41);
   assert.equal(pages.messageObjects.size, 0, 'front page untouched by back write');
   assert.equal(siglusObject(pages, [37, 3, -1, 0, 30, -1, 4])?.x, 41);
@@ -2401,11 +2446,7 @@ test('stream voice: syncToOutput, baseLatency, output timestamps and monotonic c
   installWorker(t);
   const make = (options = {}, contextOverrides = {}) => {
     const context = fakeAudioContext(contextOverrides);
-    const voice = new StreamMovieVoice(
-      context,
-      {kind: 'blob', blob: new Blob()},
-      options,
-    );
+    const voice = new StreamMovieVoice(context, {kind: 'blob', blob: new Blob()}, options);
     const worker = FakeWorker.instances.at(-1);
     voice.pause(false);
     worker.batch({
@@ -2426,7 +2467,11 @@ test('stream voice: syncToOutput, baseLatency, output timestamps and monotonic c
   // syncToOutput subtracts baseLatency + outputLatency when no timestamp exists.
   const latency = make({syncToOutput: true}, {outputLatency: 0.11, baseLatency: 0.08});
   latency.context.currentTime = 0.53;
-  assert.equal(latency.voice.snapshot().frame.index, 3, '0.53 - 0.19 = 0.32 after epoch -> frame 3');
+  assert.equal(
+    latency.voice.snapshot().frame.index,
+    3,
+    '0.53 - 0.19 = 0.32 after epoch -> frame 3',
+  );
   latency.voice.dispose();
 
   // Device timestamp formula includes elapsed since performanceTime.
@@ -2676,7 +2721,11 @@ test('reveal delay: custom delay receives gameTime flag and fallback sets wait',
   state = makeState(true);
   displayRun(state);
   await siglusRevealRun(state, 'AB', ['A', 'B'], 100, false);
-  assert.deepEqual(delayCalls[0]?.slice(1), [true, true, false], 'timeStopped reveal uses realTime');
+  assert.deepEqual(
+    delayCalls[0]?.slice(1),
+    [true, true, false],
+    'timeStopped reveal uses realTime',
+  );
 
   // No delay hook: fallback timer sets state.wait and clears it after the deadline.
   t.mock.timers.enable({apis: ['setTimeout']});
@@ -2715,10 +2764,7 @@ test('player: counter system flag, gameTime delay, printMessage message-object r
   await SiglusPlayer.prototype.counter.call(playerLike, counters, 0, 3, []);
   raw += 250;
   assert.equal(await SiglusPlayer.prototype.counter.call(playerLike, counters, 0, 1, []), 250);
-  assert.equal(
-    await SiglusPlayer.prototype.counter.call(playerLike, new Map(), 0, 3, []),
-    0,
-  );
+  assert.equal(await SiglusPlayer.prototype.counter.call(playerLike, new Map(), 0, 3, []), 0);
 
   // Start-restart variants inherit the owner's clock instead of a stale real flag.
   const restartCounters = new Map();
@@ -2865,8 +2911,7 @@ test('scene-runner/syscom/save-restore: page finish, reset, WAKU restore and sta
   // Restoring WAKU overrides applies them after window selection.
   const restoreCalls = [];
   const restoreState = makeSynthSaveState();
-  restoreState.display.selectMessageWindow = (index) =>
-    restoreCalls.push(['select', index]);
+  restoreState.display.selectMessageWindow = (index) => restoreCalls.push(['select', index]);
   restoreState.display.setMessageWakus = (...args) => restoreCalls.push(['wakus', ...args]);
   restoreState.mwndWindowOverrides.set(0, {waku: [2, 5]});
   restoreState.messageFaces.set(
@@ -2882,7 +2927,9 @@ test('scene-runner/syscom/save-restore: page finish, reset, WAKU restore and sta
   await siglusRestoreSave(target, {...wakuBlob, waitsForInput: false, messagePause: undefined});
   assert.deepEqual(targetCalls[0], ['select', wakuBlob.message.index]);
   assert.ok(
-    targetCalls.some(([kind, idx, frame, name]) => kind === 'wakus' && idx === 0 && frame === 2 && name === 5),
+    targetCalls.some(
+      ([kind, idx, frame, name]) => kind === 'wakus' && idx === 0 && frame === 2 && name === 5,
+    ),
   );
 
   // Waiting restore finishes the page wait unless messagePause is present.
@@ -2892,7 +2939,11 @@ test('scene-runner/syscom/save-restore: page finish, reset, WAKU restore and sta
   waitState.waitAtPage = async () => {};
   waitState.messageFaces.set(0, new Map([[1, {name: 'restored-face'}]]));
   await siglusRestoreSave(waitState, {...wakuBlob, waitsForInput: true, messagePause: undefined});
-  assert.equal(waitState.messageFaces.has(0), false, 'completed page clears faces through finishPageWait');
+  assert.equal(
+    waitState.messageFaces.has(0),
+    false,
+    'completed page clears faces through finishPageWait',
+  );
   const pausedState = makeSynthSaveState();
   pausedState.display.loadMessage = async () => {};
   pausedState.root = {dataset: {}};

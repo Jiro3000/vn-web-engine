@@ -221,7 +221,8 @@ export const P11_MUTANTS = [
     area: 'webgl/nested-child-visibility',
     description:
       'compose-B folds ancestor visibility (0x638373..0x638386); hidden root disp==0 must clear descendants at depth 2..3',
-    target: '  const recordVisible = (ancestor ? ancestor.visible : true) && object.visible !== false;',
+    target:
+      '  const recordVisible = (ancestor ? ancestor.visible : true) && object.visible !== false;',
     replacement: '  const recordVisible = object.visible !== false;',
   },
   {
@@ -357,8 +358,7 @@ export const P11_MUTANTS = [
     id: 'p11x.flick-sampler-zero-tick',
     file: 'src/engines/siglus/flick.ts',
     area: 'flick/sampler',
-    description:
-      'SiglusFlickSampler.release exits when the previous tick is zero (0x6c07a5 guard)',
+    description: 'SiglusFlickSampler.release exits when the previous tick is zero (0x6c07a5 guard)',
     target: 'if (!previous?.tick || !latest) return;',
     replacement: 'if (!previous || !latest) return;',
   },
@@ -366,8 +366,7 @@ export const P11_MUTANTS = [
     id: 'p11x.mouse-up-phase-down',
     file: 'src/engines/siglus/input-state.ts',
     area: 'input/mouse-phase',
-    description:
-      '0x6c0770 sets down_up_phase 1->2 on every up leaf without requiring +0x00 down',
+    description: '0x6c0770 sets down_up_phase 1->2 on every up leaf without requiring +0x00 down',
     target:
       '      } else if (!next) {\n        // 0x6c0770 sets phase 1->2 on every up leaf; it does not inspect +0x00.\n        if (key.downUpPhase === 1) key.downUpPhase = 2;\n      }',
     replacement:
@@ -388,8 +387,7 @@ export const P11_MUTANTS = [
     area: 'button-action/template',
     description:
       'BUTTON.ACTION loader parses each state line independently, so HIT/PUSH/SELECT/DISABLE work without NORMAL',
-    target:
-      '    if ((!hasTemplate && !hasPartialTemplate) || !key || !config.has(key)) {',
+    target: '    if ((!hasTemplate && !hasPartialTemplate) || !key || !config.has(key)) {',
     replacement: '    if (!hasTemplate || !key || !config.has(key)) {',
   },
   {
@@ -408,7 +406,7 @@ export const P11_MUTANTS = [
     description:
       'Selection button negative HIT/PUSH cut offsets clear and hide the background sprite',
     target:
-      '      if (!bgCanvas) return;\n      const hidden = spec.cutOffset < 0;\n      const ctx = bgCanvas.getContext(\'2d\');',
+      "      if (!bgCanvas) return;\n      const hidden = spec.cutOffset < 0;\n      const ctx = bgCanvas.getContext('2d');",
     replacement:
       "      if (!bgCanvas) return;\n      const hidden = false;\n      const ctx = bgCanvas.getContext('2d');",
   },
@@ -416,17 +414,16 @@ export const P11_MUTANTS = [
     id: 'p11x.history-opacity',
     file: 'src/engines/siglus/display-ui.ts',
     area: 'button-action/history',
-    description:
-      'History button painter applies BUTTON.ACTION alpha as canvas opacity',
-    target: "      canvas.style.opacity = hidden ? '0' : st.alpha < 255 ? String(st.alpha / 255) : '';",
+    description: 'History button painter applies BUTTON.ACTION alpha as canvas opacity',
+    target:
+      "      canvas.style.opacity = hidden ? '0' : st.alpha < 255 ? String(st.alpha / 255) : '';",
     replacement: "      canvas.style.opacity = hidden ? '0' : '';",
   },
   {
     id: 'p11x.slider-negative-hide',
     file: 'src/engines/siglus/display-ui.ts',
     area: 'button-action/history',
-    description:
-      'History slider thumb hides on a negative BUTTON.ACTION cut offset',
+    description: 'History slider thumb hides on a negative BUTTON.ACTION cut offset',
     target: '      icon.hidden = hidden;',
     replacement: '      icon.hidden = false;',
   },
@@ -434,8 +431,7 @@ export const P11_MUTANTS = [
     id: 'p11x.compositor-negative-hide',
     file: 'src/engines/siglus/display-compositor.ts',
     area: 'button-action/stage',
-    description:
-      'DOM stage object button content hides when BUTTON.ACTION selects a negative cut',
+    description: 'DOM stage object button content hides when BUTTON.ACTION selects a negative cut',
     target: '            content.hidden = hiddenCut;',
     replacement: '            content.hidden = false;',
   },
@@ -452,8 +448,7 @@ export const P11_MUTANTS = [
     id: 'p11x.font-index-order',
     file: 'src/engines/siglus/display-message-flow.ts',
     area: 'fonts/order',
-    description:
-      'FONT_FILE slots load in numeric index order regardless of Gameexe Map order',
+    description: 'FONT_FILE slots load in numeric index order regardless of Gameexe Map order',
     target: '  fontEntries.sort((a, b) => a.index - b.index);',
     replacement: '  fontEntries.sort((a, b) => b.index - a.index);',
   },
@@ -482,7 +477,7 @@ export const P11_MUTANTS = [
     description:
       'Global 19 dispatches through the active MWND selection handler when the receiver provides it (0x55173c -> op5)',
     target:
-      '        if (typeof state.mwndCommand === \'function\') return state.mwndCommand(command);',
+      "        if (typeof state.mwndCommand === 'function') return state.mwndCommand(command);",
     replacement: '        if (false) return state.mwndCommand(command);',
   },
   {
@@ -507,8 +502,7 @@ export const P11_MUTANTS = [
     id: 'p11x.world-reset-flags',
     file: 'src/engines/siglus/world-state.ts',
     area: 'world/reset',
-    description:
-      'World reset clears the four boolean world flags at +0x250..+0x25c (0x617ad0)',
+    description: 'World reset clears the four boolean world flags at +0x250..+0x25c (0x617ad0)',
     target: '  world.flags = [false, false, false, false];',
     replacement: '  void world.flags;',
   },
@@ -516,8 +510,7 @@ export const P11_MUTANTS = [
     id: 'p11x.world-sub27',
     file: 'src/engines/siglus/mwnd-commands.ts',
     area: 'world/channels',
-    description:
-      'World sub 27 snapshots old channel values before overwriting them (0x56e560)',
+    description: 'World sub 27 snapshots old channel values before overwriting them (0x56e560)',
     target: '      world.extraBc = world.values[0]!;',
     replacement: '      world.extraBc = 0;',
   },
@@ -546,10 +539,8 @@ export const P11_MUTANTS = [
     id: 'p11x.dbs-check-column-full',
     file: 'src/formats/siglus/dbs.ts',
     area: 'database/columns',
-    description:
-      'check_column compares the full type dword, so 0x00010053 is not an S column',
-    target:
-      "    return col.typeCode === 0x56 ? 1 : col.typeCode === 0x53 ? 2 : 0;",
+    description: 'check_column compares the full type dword, so 0x00010053 is not an S column',
+    target: '    return col.typeCode === 0x56 ? 1 : col.typeCode === 0x53 ? 2 : 0;',
     replacement:
       "    return String.fromCharCode(col.typeCode & 0xffff) === 'V' ? 1 : String.fromCharCode(col.typeCode & 0xffff) === 'S' ? 2 : 0;",
   },
@@ -570,9 +561,9 @@ export const P11_MUTANTS = [
     description:
       'global.sel (cmd:19) delegates to the active mwnd selection receiver (0x55173c -> 0x554ae1)',
     target:
-      '        if (typeof state.mwndCommand === \'function\') return state.mwndCommand(command);',
+      "        if (typeof state.mwndCommand === 'function') return state.mwndCommand(command);",
     replacement:
-      '        if (false && typeof state.mwndCommand === \'function\') return state.mwndCommand(command);',
+      "        if (false && typeof state.mwndCommand === 'function') return state.mwndCommand(command);",
   },
   {
     id: 'p11d.root-33-wipe-end',
@@ -595,8 +586,7 @@ export const P11_MUTANTS = [
     id: 'p11d.root-159-active-koe',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'koe/root-159',
-    description:
-      'global 159 reads the active koe_no slot with -1 default (cmd:159, 0x551688)',
+    description: 'global 159 reads the active koe_no slot with -1 default (cmd:159, 0x551688)',
     target: '  if (root === 159) return state.activeKoeNo ?? -1;',
     replacement: '  if (root === 159) return -1;',
   },
@@ -606,8 +596,7 @@ export const P11_MUTANTS = [
     area: 'system/shell-open',
     description:
       'system.shell_open_web (cmd:92.5) forwards ShellExecuteW(open, url) through the host (0x569738)',
-    target:
-      "    await state.shellExecuteHost?.shellExecuteW(null, 'open', s(0), null, null, 1);",
+    target: "    await state.shellExecuteHost?.shellExecuteW(null, 'open', s(0), null, null, 1);",
     replacement: '    void state.shellExecuteHost;',
   },
   {
@@ -641,12 +630,9 @@ export const P11_MUTANTS = [
     id: 'p11d.input-86-1-6-cancel',
     file: 'src/engines/siglus/input-state.ts',
     area: 'input/cancel-keys',
-    description:
-      'Cancel input (cmd:86.1.6) uses the VK_RBUTTON/VK_ESCAPE/Z cancel bank (0x645a20)',
-    target:
-      '  const rawKeys = member === 0 ? SIGLUS_CONFIRM_KEYS : SIGLUS_CANCEL_KEYS;',
-    replacement:
-      '  const rawKeys = member === 0 ? SIGLUS_CONFIRM_KEYS : SIGLUS_CONFIRM_KEYS;',
+    description: 'Cancel input (cmd:86.1.6) uses the VK_RBUTTON/VK_ESCAPE/Z cancel bank (0x645a20)',
+    target: '  const rawKeys = member === 0 ? SIGLUS_CONFIRM_KEYS : SIGLUS_CANCEL_KEYS;',
+    replacement: '  const rawKeys = member === 0 ? SIGLUS_CONFIRM_KEYS : SIGLUS_CONFIRM_KEYS;',
   },
   {
     id: 'p11d.pcmevent-52-1-loop',
@@ -654,10 +640,8 @@ export const P11_MUTANTS = [
     area: 'pcmevent/loop',
     description:
       'pcmevent.start_loop (cmd:52.-1.*.1) starts a looping PCM event sequence (0x5652f0)',
-    target:
-      '      startSiglusPcmEventSequence(state, slot, pcmchNo, entries, opts, op === 1);',
-    replacement:
-      '      startSiglusPcmEventSequence(state, slot, pcmchNo, entries, opts, false);',
+    target: '      startSiglusPcmEventSequence(state, slot, pcmchNo, entries, opts, op === 1);',
+    replacement: '      startSiglusPcmEventSequence(state, slot, pcmchNo, entries, opts, false);',
   },
   {
     id: 'p11d.joypad-188-property',
@@ -674,10 +658,8 @@ export const P11_MUTANTS = [
     area: 'gameexe/object-use',
     description:
       'OBJECT.NNN.USE=0 hides the object slot through the active-if-zero predicate (gameexe:OBJECT.NNN.USE, 0x69e49b)',
-    target:
-      "    const active = field === 'SPACE_HIDE' ? value !== 0 : value === 0;",
-    replacement:
-      "    const active = field === 'SPACE_HIDE' ? value !== 0 : value !== 0;",
+    target: "    const active = field === 'SPACE_HIDE' ? value !== 0 : value === 0;",
+    replacement: "    const active = field === 'SPACE_HIDE' ? value !== 0 : value !== 0;",
   },
   {
     id: 'p11d.mwnd-op0-default-frame',
@@ -685,10 +667,8 @@ export const P11_MUTANTS = [
     area: 'mwnd/waku',
     description:
       'mwnd op0 treats -2 as the Gameexe WAKU default (cmd:38.3.-1.*.0, 0x553f4c -> 0x5e7e80)',
-    target:
-      '        (argCount === 1 || argCount === 2) && n(0) !== -2 ? n(0) | 0 : layout.wakuNo;',
-    replacement:
-      '        (argCount === 1 || argCount === 2) ? n(0) | 0 : layout.wakuNo;',
+    target: '        (argCount === 1 || argCount === 2) && n(0) !== -2 ? n(0) | 0 : layout.wakuNo;',
+    replacement: '        (argCount === 1 || argCount === 2) ? n(0) | 0 : layout.wakuNo;',
   },
   {
     id: 'p11d.mwnd-op14-end-close-gate',
@@ -721,8 +701,7 @@ export const P11_MUTANTS = [
     id: 'p11d.mwnd-close-anime-setter',
     file: 'src/engines/siglus/mwnd-commands.ts',
     area: 'mwnd/anime',
-    description:
-      'mwnd op45 stores the active close animation type (cmd:38.3.-1.*.45, 0x5553c5)',
+    description: 'mwnd op45 stores the active close animation type (cmd:38.3.-1.*.45, 0x5553c5)',
     target: '      if (op === 45) settings.type = n(0) | 0;',
     replacement: '      if (op === 45) settings.type = 0;',
   },
@@ -741,8 +720,7 @@ export const P11_MUTANTS = [
     area: 'mwnd/check-open',
     description:
       'mwnd op65 check_open reads the active window open byte (cmd:38.3.-1.*.65, 0x5540bc)',
-    target:
-      '      return idx === display?.messageWindow ? Number(display?.isMessageOpen()) : 0;',
+    target: '      return idx === display?.messageWindow ? Number(display?.isMessageOpen()) : 0;',
     replacement: '      return 0;',
   },
   {
@@ -781,10 +759,8 @@ export const P11_MUTANTS = [
     area: 'mwnd/button-child',
     description:
       'mwnd op32 child rebuild restores the saved button pattern property (cmd:38.3.-1.*.32.-1.*.41, 0x555122 -> 0x559200)',
-    target:
-      '    display?.setMessageButtonProperty(window, button, 1, object?.pattern ?? 0);',
-    replacement:
-      '    display?.setMessageButtonProperty(window, button, 1, 0);',
+    target: '    display?.setMessageButtonProperty(window, button, 1, object?.pattern ?? 0);',
+    replacement: '    display?.setMessageButtonProperty(window, button, 1, 0);',
   },
   {
     id: 'p11d.script-op4-16-force',
@@ -799,18 +775,15 @@ export const P11_MUTANTS = [
     id: 'p11d.script-18-skip-query',
     file: 'src/engines/siglus/system-commands.ts',
     area: 'script/skip-query',
-    description:
-      'Script 18 reads the effective skip state leaf (cmd:64.18, 0x5632db -> 0x62f000)',
-    target:
-      '    return Number(siglusScriptIsSkipping(state as unknown as SiglusMwndFlowState));',
+    description: 'Script 18 reads the effective skip state leaf (cmd:64.18, 0x5632db -> 0x62f000)',
+    target: '    return Number(siglusScriptIsSkipping(state as unknown as SiglusMwndFlowState));',
     replacement: '    return 0;',
   },
   {
     id: 'p11d.script-22-async-end',
     file: 'src/engines/siglus/system-commands.ts',
     area: 'script/async-mode',
-    description:
-      'Script 22 ends persistent async message mode (cmd:64.22, 0x563537)',
+    description: 'Script 22 ends persistent async message mode (cmd:64.22, 0x563537)',
     target: '    state.msgAsyncMode = member === 21;',
     replacement: '    state.msgAsyncMode = member === 22;',
   },
@@ -836,8 +809,7 @@ export const P11_MUTANTS = [
     id: 'p11d.script-64-95-shadow',
     file: 'src/engines/siglus/system-commands.ts',
     area: 'script/font-shadow',
-    description:
-      'Script 95 returns the script font shadow with -1 default (cmd:64.95, 0x563a24)',
+    description: 'Script 95 returns the script font shadow with -1 default (cmd:64.95, 0x563a24)',
     target: '      case 95:\n        return font.shadow ?? -1;',
     replacement: '      case 95:\n        return 0;',
   },
@@ -854,8 +826,7 @@ export const P11_MUTANTS = [
     id: 'p11d.syscom-279-sound-level',
     file: 'src/engines/siglus/syscom-commands.ts',
     area: 'syscom/audio',
-    description:
-      'Syscom 279 returns the configured sound level (cmd:63.279, 0x56c664)',
+    description: 'Syscom 279 returns the configured sound level (cmd:63.279, 0x56c664)',
     target: '  if (member === 279) return state.audio.soundLevel(n(0));',
     replacement: '  if (member === 279) return 0;',
   },
@@ -865,8 +836,7 @@ export const P11_MUTANTS = [
     area: 'syscom/audio',
     description:
       'Syscom 280 stores the per-sound enable flag read back by 282 (cmd:63.280 cmd:63.282, 0x56c454/0x56c72d)',
-    target:
-      '    state.audio.setSoundEnabled(n(0), member === 280 ? Boolean(n(1)) : true);',
+    target: '    state.audio.setSoundEnabled(n(0), member === 280 ? Boolean(n(1)) : true);',
     replacement: '    state.audio.setSoundEnabled(n(0), true);',
   },
   {
@@ -892,10 +862,8 @@ export const P11_MUTANTS = [
     area: 'syscom/saves',
     description:
       'Syscom 324 reads the message of the absolute unified save slot (cmd:63.324, 0x56b477)',
-    target:
-      '    const message = (member === 129 || member === 324 ? slot : quick)?.message;',
-    replacement:
-      '    const message = (member === 129 ? slot : quick)?.message;',
+    target: '    const message = (member === 129 || member === 324 ? slot : quick)?.message;',
+    replacement: '    const message = (member === 129 ? slot : quick)?.message;',
   },
   {
     id: 'p11d.cur-2005-10-clear',
@@ -903,8 +871,7 @@ export const P11_MUTANTS = [
     area: 'cur_call/clear',
     description:
       'Declared intlist clear-all member 10 clears elements and restores initial size (cmd:83.2097152005.10, 0x55d3d0 case 10)',
-    target:
-      '              ((member === 10 && form === 11) || (member === 3 && form === 21))',
+    target: '              ((member === 10 && form === 11) || (member === 3 && form === 21))',
     replacement: '              (member === 3 && form === 21)',
   },
   {
@@ -913,8 +880,7 @@ export const P11_MUTANTS = [
     area: 'cur_call/get-size',
     description:
       'Declared intlist member 9 returns the declared size (cmd:83.2097152009.9, 0x680060)',
-    target:
-      '              ((form === 11 && member === 9) || (form === 21 && member === 4))',
+    target: '              ((form === 11 && member === 9) || (form === 21 && member === 4))',
     replacement: '              (form === 21 && member === 4)',
   },
   {
@@ -974,8 +940,7 @@ export const P11_MUTANTS = [
     area: 'stage.object/size',
     description:
       'Object command 25 returns the frame height (cmd:38.2.-1.*.25, 0x55a9d3 -> 0x5ff5c0)',
-    target:
-      '    return (command === 24 ? frame?.width : frame?.height) ?? 0;',
+    target: '    return (command === 24 ? frame?.width : frame?.height) ?? 0;',
     replacement: '    return frame?.width ?? 0;',
   },
   {
@@ -994,8 +959,7 @@ export const P11_MUTANTS = [
     area: 'frame-action/check-active',
     description:
       'Frame action counter check_active reports 0 while paused (cmd:38.2.-1.*.52.0.14, 0x5603b6)',
-    target:
-      '      return Number(Boolean(counter && counter.pausedAt === undefined));',
+    target: '      return Number(Boolean(counter && counter.pausedAt === undefined));',
     replacement: '      return Number(Boolean(counter));',
   },
   {
@@ -1043,9 +1007,9 @@ export const P11_MUTANTS = [
     description:
       'frame_action_ch member 3 start_real forwards realTime true (cmd:38.2.-1.*.115.-1.*.3, 0x560590)',
     target:
-      '        await startFrameActionOf(\n          state,\n          faPath,\n          scene,\n          n(0),\n          String(args[1] ?? \'\'),\n          args.slice(2),\n          op === 3,\n        );',
+      "        await startFrameActionOf(\n          state,\n          faPath,\n          scene,\n          n(0),\n          String(args[1] ?? ''),\n          args.slice(2),\n          op === 3,\n        );",
     replacement:
-      '        await startFrameActionOf(\n          state,\n          faPath,\n          scene,\n          n(0),\n          String(args[1] ?? \'\'),\n          args.slice(2),\n          false,\n        );',
+      "        await startFrameActionOf(\n          state,\n          faPath,\n          scene,\n          n(0),\n          String(args[1] ?? ''),\n          args.slice(2),\n          false,\n        );",
   },
   {
     id: 'p11d.excall-object-route',
@@ -1071,8 +1035,7 @@ export const P11_MUTANTS = [
     id: 'p11d.obj-125-pause-movie',
     file: 'src/engines/siglus/object-commands.ts',
     area: 'stage.object/movie',
-    description:
-      'Object command 125 pauses the attached movie (cmd:38.2.-1.*.125, 0x55c260)',
+    description: 'Object command 125 pauses the attached movie (cmd:38.2.-1.*.125, 0x55c260)',
     target: '    if (command === 125) siglusPauseObjectMovie(object);',
     replacement: '    if (false && command === 125) siglusPauseObjectMovie(object);',
   },
@@ -1119,15 +1082,15 @@ export const P11_MUTANTS = [
     area: 'stage.object/color-clamp',
     description:
       'Object color add/RGB properties clamp to [0,255] (prop:38.2.-1.*.57 prop:38.2.-1.*.58 prop:38.2.-1.*.59 prop:65.1.2.-1.*.32 prop:65.1.2.-1.*.33 prop:65.1.2.-1.*.34, 0x558b00..0x558ce0)',
-    target: '        const next = Math.min(255, Math.max(0, Number(value) | 0));\n        if ((cp[k] ?? 0) !== next) {',
+    target:
+      '        const next = Math.min(255, Math.max(0, Number(value) | 0));\n        if ((cp[k] ?? 0) !== next) {',
     replacement: '        const next = Number(value) | 0;\n        if ((cp[k] ?? 0) !== next) {',
   },
   {
     id: 'p11d.objprop-order',
     file: 'src/engines/siglus/object-properties.ts',
     area: 'stage.object/order',
-    description:
-      'Back object order property 55 stores raw int32 (prop:37.2.-1.*.55, 0x5595ca)',
+    description: 'Back object order property 55 stores raw int32 (prop:37.2.-1.*.55, 0x5595ca)',
     target: '      object.order = Number(value) | 0;',
     replacement: '      object.order = 0;',
   },
@@ -1144,10 +1107,8 @@ export const P11_MUTANTS = [
     id: 'p11d.objprop-rotate-x',
     file: 'src/engines/siglus/object-properties.ts',
     area: 'stage.object/rotate',
-    description:
-      'Object rotate_x property 15 stores rotateX (prop:38.2.-1.*.15, 0x559a87)',
-    target:
-      "    const rk = property === 15 ? 'rotateX' : property === 16 ? 'rotateY' : 'rotateZ';",
+    description: 'Object rotate_x property 15 stores rotateX (prop:38.2.-1.*.15, 0x559a87)',
+    target: "    const rk = property === 15 ? 'rotateX' : property === 16 ? 'rotateY' : 'rotateZ';",
     replacement:
       "    const rk = property === 15 ? 'rotateY' : property === 16 ? 'rotateY' : 'rotateZ';",
   },
@@ -1283,8 +1244,7 @@ export const P11_MUTANTS = [
     area: 'stage.object/rep-eve',
     description:
       'Rep slot turn ops (112/113 .2) alternate the child offset event (cmd:37.2.-1.*.93.-1.*.112.-1.*.2 cmd:37.2.-1.*.93.-1.*.113.-1.*.2, 0x55db90)',
-    target:
-      "      const direction = operation === 2 || operation === 9 ? 'alternate' : 'normal';",
+    target: "      const direction = operation === 2 || operation === 9 ? 'alternate' : 'normal';",
     replacement: "      const direction = 'normal';",
   },
   {
@@ -1368,8 +1328,7 @@ export const P11_MUTANTS = [
     area: 'stage.object/tr-rep-eve',
     description:
       '140.-1.*.7 rejects slots at/above the resized tr_rep_eve count (cmd:38.2.-1.*.93.-1.*.140.-1.*.7)',
-    target:
-      '    if (slot < 0 || slot >= (object.offsetEventCounts?.tr ?? Infinity)) return 0;',
+    target: '    if (slot < 0 || slot >= (object.offsetEventCounts?.tr ?? Infinity)) return 0;',
     replacement: '    if (slot < 0) return 0;',
   },
   {
@@ -1378,10 +1337,8 @@ export const P11_MUTANTS = [
     area: 'stage.object/movie',
     description:
       '121 create_movie_loop marks child movieMeta.loop true (cmd:38.2.-1.*.93.-1.*.121, 0x55b3ec)',
-    target:
-      '      movieMeta: {loop: command === 121, autoFree, readyOnly, realTime},',
-    replacement:
-      '      movieMeta: {loop: false, autoFree, readyOnly, realTime},',
+    target: '      movieMeta: {loop: command === 121, autoFree, readyOnly, realTime},',
+    replacement: '      movieMeta: {loop: false, autoFree, readyOnly, realTime},',
   },
   {
     id: 'p11e.child-movie-autofree-meta',
@@ -1389,10 +1346,8 @@ export const P11_MUTANTS = [
     area: 'stage.object/movie',
     description:
       '120/121 child create_movie defaults auto_free true (cmd:65.1.2.-1.*.93.-1.*.120 cmd:38.2.-1.*.93.-1.*.121, 0x55b415)',
-    target:
-      '      movieMeta: {loop: command === 121, autoFree, readyOnly, realTime},',
-    replacement:
-      '      movieMeta: {loop: command === 121, autoFree: false, readyOnly, realTime},',
+    target: '      movieMeta: {loop: command === 121, autoFree, readyOnly, realTime},',
+    replacement: '      movieMeta: {loop: command === 121, autoFree: false, readyOnly, realTime},',
   },
   {
     id: 'p11e.child-movie-seek',
@@ -1418,16 +1373,14 @@ export const P11_MUTANTS = [
     area: 'stage.object/thumbnail',
     description:
       '116 create_thumbnail loads the save-slot thumbnail onto the child (cmd:38.2.-1.*.93.-1.*.116, 0x55b259)',
-    target:
-      '    const frames = thumbnail ? [await state.display.savedThumbnail(thumbnail)] : [];',
+    target: '    const frames = thumbnail ? [await state.display.savedThumbnail(thumbnail)] : [];',
     replacement: '    const frames = thumbnail ? [] : [];',
   },
   {
     id: 'p11e.child-button-disable-state',
     file: 'src/engines/siglus/object-media-commands.ts',
     area: 'stage.object/button',
-    description:
-      '97 disables the child button state (cmd:38.2.-1.*.93.-1.*.97, 0x55c50a)',
+    description: '97 disables the child button state (cmd:38.2.-1.*.93.-1.*.97, 0x55c50a)',
     target: "    object.disabled = true;\n    object.buttonState = 'disable';",
     replacement: "    object.disabled = false;\n    object.buttonState = 'normal';",
   },
@@ -1475,8 +1428,7 @@ export const P11_MUTANTS = [
     area: 'stage.object/number',
     description:
       '133/134 rebuild the child digit frame only when the number or params change (cmd:65.1.2.-1.*.93.-1.*.133 cmd:65.1.2.-1.*.93.-1.*.134)',
-    target:
-      '  let changed = !hadSpec || !object.frames.length || object.pattern !== 0;',
+    target: '  let changed = !hadSpec || !object.frames.length || object.pattern !== 0;',
     replacement: '  let changed = true;',
   },
   {
@@ -1494,8 +1446,7 @@ export const P11_MUTANTS = [
     area: 'stage.object/gan',
     description:
       '16777217 start_gan preserves the optional real-time flag on the child (cmd:37.2.-1.*.93.-1.*.16777217, 0x6923b0)',
-    target:
-      '    real: args.length >= 3 ? (argNumber(args, 2) | 0) !== 0 : false,',
+    target: '    real: args.length >= 3 ? (argNumber(args, 2) | 0) !== 0 : false,',
     replacement: '    real: false,',
   },
   {
@@ -1506,8 +1457,7 @@ export const P11_MUTANTS = [
       'Child color properties 31/57/58/59 clamp to [0,255] (prop:38.2.-1.*.93.-1.*.31 prop:38.2.-1.*.93.-1.*.57 prop:38.2.-1.*.93.-1.*.58 prop:38.2.-1.*.93.-1.*.59)',
     target:
       '        const next = Math.min(255, Math.max(0, Number(value) | 0));\n        if ((cp[k] ?? 0) !== next) {',
-    replacement:
-      '        const next = Number(value) | 0;\n        if ((cp[k] ?? 0) !== next) {',
+    replacement: '        const next = Number(value) | 0;\n        if ((cp[k] ?? 0) !== next) {',
   },
   {
     id: 'p11e.child-click-disable-write',
@@ -1522,12 +1472,9 @@ export const P11_MUTANTS = [
     id: 'p11e.child-scale-x-property',
     file: 'src/engines/siglus/object-properties.ts',
     area: 'stage.object/scale',
-    description:
-      'EXCALL child scale_x property 12 writes the x lane (prop:65.1.2.-1.*.93.-1.*.12)',
-    target:
-      '        object.scale = property === 12 ? [next, cur[1]] : [cur[0], next];',
-    replacement:
-      '        object.scale = property === 12 ? [cur[0], next] : [cur[0], next];',
+    description: 'EXCALL child scale_x property 12 writes the x lane (prop:65.1.2.-1.*.93.-1.*.12)',
+    target: '        object.scale = property === 12 ? [next, cur[1]] : [cur[0], next];',
+    replacement: '        object.scale = property === 12 ? [cur[0], next] : [cur[0], next];',
   },
   {
     id: 'p11e.child-center-rep-y-property',
@@ -1535,19 +1482,15 @@ export const P11_MUTANTS = [
     area: 'stage.object/center-rep',
     description:
       'Back child center_rep_y property 10 writes the y lane (prop:37.2.-1.*.93.-1.*.10)',
-    target:
-      '        object.centerRep = property === 9 ? [next, cur[1]] : [cur[0], next];',
-    replacement:
-      '        object.centerRep = property === 9 ? [next, cur[1]] : [next, cur[0]];',
+    target: '        object.centerRep = property === 9 ? [next, cur[1]] : [cur[0], next];',
+    replacement: '        object.centerRep = property === 9 ? [next, cur[1]] : [next, cur[0]];',
   },
   {
     id: 'p11e.child-rotate-y-property',
     file: 'src/engines/siglus/object-properties.ts',
     area: 'stage.object/rotate',
-    description:
-      'Child rotate_y property 16 writes rotateY (prop:38.2.-1.*.93.-1.*.16, 0x559abb)',
-    target:
-      "    const rk = property === 15 ? 'rotateX' : property === 16 ? 'rotateY' : 'rotateZ';",
+    description: 'Child rotate_y property 16 writes rotateY (prop:38.2.-1.*.93.-1.*.16, 0x559abb)',
+    target: "    const rk = property === 15 ? 'rotateX' : property === 16 ? 'rotateY' : 'rotateZ';",
     replacement:
       "    const rk = property === 15 ? 'rotateX' : property === 16 ? 'rotateZ' : 'rotateZ';",
   },
@@ -1579,10 +1522,8 @@ export const P11_MUTANTS = [
     area: 'stage.object/pixel',
     description:
       'get_pixel_color_a (100) reads the alpha channel 3 on a depth-2 child (cmd:38.2.-1.*.93.-1.*.93.-1.*.100, 0x55aa4b)',
-    target:
-      '    const channel = (command === 100 ? 3 : command - 101) as 0 | 1 | 2 | 3;',
-    replacement:
-      '    const channel = (command === 100 ? 0 : command - 101) as 0 | 1 | 2 | 3;',
+    target: '    const channel = (command === 100 ? 3 : command - 101) as 0 | 1 | 2 | 3;',
+    replacement: '    const channel = (command === 100 ? 0 : command - 101) as 0 | 1 | 2 | 3;',
   },
   {
     id: 'p11f.mask-prop-145',
@@ -1694,8 +1635,7 @@ export const P11_MUTANTS = [
     id: 'p11g.vm-literal-root38-53',
     file: 'src/engines/siglus/vm.ts',
     area: 'vm/prefetch',
-    description:
-      'Prefetch resolves root 38.3.-1.*.53 at index 5 (front message object page)',
+    description: 'Prefetch resolves root 38.3.-1.*.53 at index 5 (front message object page)',
     target: ' (path[4] === 53 && root === 38))',
     replacement: ' (path[4] === 53 && root === 37))',
   },
@@ -1712,8 +1652,7 @@ export const P11_MUTANTS = [
     id: 'p11g.koe-message-active-chara',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'audio/active-koe',
-    description:
-      'C_elm_koe::play records active chara_no +0xb0; dropping it resets global 160',
+    description: 'C_elm_koe::play records active chara_no +0xb0; dropping it resets global 160',
     target: '  state.activeKoeCharaNo = character !== undefined ? character | 0 : -1;',
     replacement: '  state.activeKoeCharaNo = -1;',
   },
@@ -1759,8 +1698,7 @@ export const P11_MUTANTS = [
     id: 'p11g.koe-command-active-jitan',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'audio/active-koe',
-    description:
-      'exkoe_play records active jitan flag from named(4) play_speed_flag',
+    description: 'exkoe_play records active jitan flag from named(4) play_speed_flag',
     target: '    state.activeKoeJitanFlag = Boolean(namedNumber(4)) ? 1 : 0;',
     replacement: '    state.activeKoeJitanFlag = 0;',
   },
@@ -1768,8 +1706,7 @@ export const P11_MUTANTS = [
     id: 'p11g.koe-root160',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'audio/active-koe',
-    description:
-      'global 160 reads [[0xae1a70]+0x188] active chara_no (0x55169e)',
+    description: 'global 160 reads [[0xae1a70]+0x188] active chara_no (0x55169e)',
     target: '  if (root === 160) return state.activeKoeCharaNo ?? -1;',
     replacement: '  if (root === 160) return -1;',
   },
@@ -1777,8 +1714,7 @@ export const P11_MUTANTS = [
     id: 'p11g.koe-root161',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'audio/active-koe',
-    description:
-      'global 161 reads [[0xae1a70]+0x190] active jitan flag (0x5516b4)',
+    description: 'global 161 reads [[0xae1a70]+0x190] active jitan flag (0x5516b4)',
     target: '  if (root === 161) return state.activeKoeJitanFlag ?? 0;',
     replacement: '  if (root === 161) return 0;',
   },
@@ -1795,8 +1731,7 @@ export const P11_MUTANTS = [
     id: 'p11g.koe-root160-default',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'audio/active-koe',
-    description:
-      'global 160 defaults to native init -1 when the active chara slot is absent',
+    description: 'global 160 defaults to native init -1 when the active chara slot is absent',
     target: 'return state.activeKoeCharaNo ?? -1;',
     replacement: 'return state.activeKoeCharaNo ?? 0;',
   },
@@ -1804,8 +1739,7 @@ export const P11_MUTANTS = [
     id: 'p11g.koe-root161-default',
     file: 'src/engines/siglus/audio-dispatch.ts',
     area: 'audio/active-koe',
-    description:
-      'global 161 defaults to native init 0 when the active jitan slot is absent',
+    description: 'global 161 defaults to native init 0 when the active jitan slot is absent',
     target: 'return state.activeKoeJitanFlag ?? 0;',
     replacement: 'return state.activeKoeJitanFlag ?? -1;',
   },
@@ -1824,19 +1758,16 @@ export const P11_MUTANTS = [
     id: 'p11g.router-koe-active-160-161',
     file: 'src/engines/siglus/command-router.ts',
     area: 'global/active-koe',
-    description:
-      'Global 159/160/161 dispatch through executeSiglusKoeCommand (0x551688..0x5516b4)',
+    description: 'Global 159/160/161 dispatch through executeSiglusKoeCommand (0x551688..0x5516b4)',
     target:
       '      case 159:\n      case 160:\n      case 161:\n        return executeSiglusKoeCommand(',
-    replacement:
-      '      case 159:\n        return executeSiglusKoeCommand(',
+    replacement: '      case 159:\n        return executeSiglusKoeCommand(',
   },
   {
     id: 'p11g.syscom-replay-active-no',
     file: 'src/engines/siglus/syscom-commands.ts',
     area: 'syscom/active-koe',
-    description:
-      'syscom replay latest koe (288, 0x56a946) records active koe_no from lastKoeNo',
+    description: 'syscom replay latest koe (288, 0x56a946) records active koe_no from lastKoeNo',
     target: '      state.activeKoeNo = state.lastKoeNo | 0;',
     replacement: '      state.activeKoeNo = -1;',
   },
@@ -1844,8 +1775,7 @@ export const P11_MUTANTS = [
     id: 'p11g.syscom-replay-active-chara',
     file: 'src/engines/siglus/syscom-commands.ts',
     area: 'syscom/active-koe',
-    description:
-      'syscom replay latest koe records active chara_no from lastKoeChar',
+    description: 'syscom replay latest koe records active chara_no from lastKoeChar',
     target: '      state.activeKoeCharaNo = state.lastKoeChar | 0;',
     replacement: '      state.activeKoeCharaNo = -1;',
   },
@@ -1853,8 +1783,7 @@ export const P11_MUTANTS = [
     id: 'p11g.syscom-replay-active-jitan',
     file: 'src/engines/siglus/syscom-commands.ts',
     area: 'syscom/active-koe',
-    description:
-      'syscom replay latest koe sets active jitan flag from voiceSpeedSwitches[2]',
+    description: 'syscom replay latest koe sets active jitan flag from voiceSpeedSwitches[2]',
     target: '      state.activeKoeJitanFlag = state.voiceSpeedSwitches[2] ? 1 : 0;',
     replacement: '      state.activeKoeJitanFlag = 0;',
   },
@@ -1862,8 +1791,7 @@ export const P11_MUTANTS = [
     id: 'p11g.syscom-clear-active-koe',
     file: 'src/engines/siglus/syscom-commands.ts',
     area: 'syscom/active-koe',
-    description:
-      'syscom clear latest koe (293) resets the active koe triple along with lastKoe',
+    description: 'syscom clear latest koe (293) resets the active koe triple along with lastKoe',
     target:
       '    state.activeKoeNo = -1;\n    state.activeKoeCharaNo = -1;\n    state.activeKoeJitanFlag = 0;\n    return 0;',
     replacement: '    void state;\n    return 0;',
@@ -1872,8 +1800,7 @@ export const P11_MUTANTS = [
     id: 'p11g.save-active-koe-chara-capture',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/active-koe',
-    description:
-      'Save controls serialize activeKoeCharaNo so global 160 survives reload',
+    description: 'Save controls serialize activeKoeCharaNo so global 160 survives reload',
     target: '            activeKoeCharaNo: (state.activeKoeCharaNo ?? -1) | 0,',
     replacement: '            activeKoeCharaNo: -1,',
   },
@@ -1881,8 +1808,7 @@ export const P11_MUTANTS = [
     id: 'p11g.save-active-koe-jitan-capture',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/active-koe',
-    description:
-      'Save controls serialize activeKoeJitanFlag so global 161 survives reload',
+    description: 'Save controls serialize activeKoeJitanFlag so global 161 survives reload',
     target: '            activeKoeJitanFlag: (state.activeKoeJitanFlag ?? 0) | 0,',
     replacement: '            activeKoeJitanFlag: 0,',
   },
@@ -1890,8 +1816,7 @@ export const P11_MUTANTS = [
     id: 'p11g.save-active-koe-restore-chara',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/active-koe',
-    description:
-      'Restore reinstates activeKoeCharaNo from the saved controls instead of -1',
+    description: 'Restore reinstates activeKoeCharaNo from the saved controls instead of -1',
     target: '  state.activeKoeCharaNo = save.controls?.activeKoeCharaNo ?? -1;',
     replacement: '  state.activeKoeCharaNo = -1;',
   },
@@ -1918,8 +1843,7 @@ export const P11_MUTANTS = [
     id: 'p11g.router-root37-mwnd',
     file: 'src/engines/siglus/command-router.ts',
     area: 'global/stage-mwnd',
-    description:
-      'Root 37.3 and 38.3 share the stage MWND dispatcher (back and front windows)',
+    description: 'Root 37.3 and 38.3 share the stage MWND dispatcher (back and front windows)',
     target: '  if ((root === 37 || root === 38) && member === 3) {',
     replacement: '  if (root === 38 && member === 3) {',
   },
@@ -1931,15 +1855,13 @@ export const P11_MUTANTS = [
       'Global 41 face placement reads the live WAKU frame override before Gameexe layout',
     target:
       '          const wakuNo =\n            state.mwndWindowOverrides?.get(window)?.waku?.[0] ??\n            parseMwndLayout(state.game.config, window).wakuNo;',
-    replacement:
-      '          const wakuNo = parseMwndLayout(state.game.config, window).wakuNo;',
+    replacement: '          const wakuNo = parseMwndLayout(state.game.config, window).wakuNo;',
   },
   {
     id: 'p11g.router-19-fallback',
     file: 'src/engines/siglus/command-router.ts',
     area: 'global/sel',
-    description:
-      'Global 19 falls back to runSelbtn when no active MWND selection receiver exists',
+    description: 'Global 19 falls back to runSelbtn when no active MWND selection receiver exists',
     target: '        return state.runSelbtn(command, false);',
     replacement: '        return undefined;',
   },
@@ -1949,8 +1871,7 @@ export const P11_MUTANTS = [
     area: 'system/shell-open',
     description:
       'system.shell_open_web (92.5, 0x569738 -> 0x6c4900) calls ShellExecuteExW with verb open and SW_SHOWNORMAL',
-    target:
-      "    await state.shellExecuteHost?.shellExecuteW(null, 'open', s(0), null, null, 1);",
+    target: "    await state.shellExecuteHost?.shellExecuteW(null, 'open', s(0), null, null, 1);",
     replacement:
       "    await state.shellExecuteHost?.shellExecuteW(null, 'print', s(0), null, null, 1);",
   },
@@ -2014,7 +1935,7 @@ export const P11_MUTANTS = [
     area: 'dom/zero-opacity',
     description:
       'A composed-zero object marks its DOM node with data-siglus-zero-opacity for descendant button gating',
-    target: '    if (el.dataset) el.dataset.siglusZeroOpacity = \'1\';',
+    target: "    if (el.dataset) el.dataset.siglusZeroOpacity = '1';",
     replacement: '    if (el.dataset) void el.dataset;',
   },
   {
@@ -2024,9 +1945,9 @@ export const P11_MUTANTS = [
     description:
       'When the zero-opacity element itself is a data-siglus-button button, its own pointer-events is set to none',
     target:
-      '    if (\n      typeof HTMLButtonElement !== \'undefined\' &&\n      el instanceof HTMLButtonElement &&\n      el.dataset?.siglusButton !== undefined\n    ) {',
+      "    if (\n      typeof HTMLButtonElement !== 'undefined' &&\n      el instanceof HTMLButtonElement &&\n      el.dataset?.siglusButton !== undefined\n    ) {",
     replacement:
-      '    if (\n      false &&\n      typeof HTMLButtonElement !== \'undefined\' &&\n      el instanceof HTMLButtonElement &&\n      el.dataset?.siglusButton !== undefined\n    ) {',
+      "    if (\n      false &&\n      typeof HTMLButtonElement !== 'undefined' &&\n      el instanceof HTMLButtonElement &&\n      el.dataset?.siglusButton !== undefined\n    ) {",
   },
   {
     id: 'p11g.dom-zero-disable-descendant-buttons',
@@ -2047,8 +1968,7 @@ export const P11_MUTANTS = [
       'After a fade animation reaches target 0, a still-connected element disables its button pointer-events',
     target:
       '              () => {\n                if (element.isConnected) disableZeroAlphaButtons(element);\n              },',
-    replacement:
-      '              () => {\n                void element;\n              },',
+    replacement: '              () => {\n                void element;\n              },',
   },
   {
     id: 'p11g.dom-zero-fade-start-immediate',
@@ -2076,8 +1996,7 @@ export const P11_MUTANTS = [
     area: 'dom/zero-opacity',
     description:
       'The non-animated-factors fade path disables button pointer-events immediately when the fade starts at 0',
-    target:
-      '      if (start * staticRepScale <= 0) disableZeroAlphaButtons(element);',
+    target: '      if (start * staticRepScale <= 0) disableZeroAlphaButtons(element);',
     replacement: '      if (start * staticRepScale <= 0) void element;',
   },
   {
@@ -2095,8 +2014,7 @@ export const P11_MUTANTS = [
     id: 'p11g.dom-zero-static-tr-bottom',
     file: 'src/engines/siglus/display-object-render.ts',
     area: 'dom/zero-opacity',
-    description:
-      'Static opacity path disables pointer-events when composed transparency is 0',
+    description: 'Static opacity path disables pointer-events when composed transparency is 0',
     target:
       '  if (!hasFade || !effectiveOpacity) {\n    if (staticTr === 0) disableZeroAlphaButtons(element);\n    return;\n  }',
     replacement:
@@ -2165,8 +2083,7 @@ export const P11_MUTANTS = [
     id: 'p11g.sort-stage-back',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/sorting',
-    description:
-      'Back stage objects serialize sorted numerically by slot ID',
+    description: 'Back stage objects serialize sorted numerically by slot ID',
     target:
       '            [...state.objects[1]!]\n              .filter(([id]) => !state.noSaveObjectIds.has(id) && objectPersistedOf(state, id))\n              .sort(([a], [b]) => a - b)',
     replacement:
@@ -2176,19 +2093,16 @@ export const P11_MUTANTS = [
     id: 'p11g.sort-message-faces-windows',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/sorting',
-    description:
-      'Message face pages serialize sorted numerically by window index',
+    description: 'Message face pages serialize sorted numerically by window index',
     target:
       '    messageFaces: state.messageFaces?.size\n      ? [...state.messageFaces]\n          .sort(([a], [b]) => a - b)',
-    replacement:
-      '    messageFaces: state.messageFaces?.size\n      ? [...state.messageFaces]',
+    replacement: '    messageFaces: state.messageFaces?.size\n      ? [...state.messageFaces]',
   },
   {
     id: 'p11g.sort-message-faces-entries',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/sorting',
-    description:
-      'Message face entries serialize sorted numerically by slot ID',
+    description: 'Message face entries serialize sorted numerically by slot ID',
     target:
       '            [...faces]\n              .sort(([a], [b]) => a - b)\n              .map(([id, face]) => [id, serializeDrawObject(face, now)]),',
     replacement:
@@ -2198,8 +2112,7 @@ export const P11_MUTANTS = [
     id: 'p11g.sort-message-objects-windows',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/sorting',
-    description:
-      'Front message object pages serialize sorted numerically by window index',
+    description: 'Front message object pages serialize sorted numerically by window index',
     target:
       '    messageObjects: state.messageObjects?.size\n      ? [...state.messageObjects]\n          .sort(([a], [b]) => a - b)',
     replacement:
@@ -2209,8 +2122,7 @@ export const P11_MUTANTS = [
     id: 'p11g.sort-message-objects-entries',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/sorting',
-    description:
-      'Front message object entries serialize sorted numerically by slot ID',
+    description: 'Front message object entries serialize sorted numerically by slot ID',
     target:
       '      ? [...state.messageObjects]\n          .sort(([a], [b]) => a - b)\n          .map(([window, objects]) => [\n            window,\n            [...objects]\n              .sort(([a], [b]) => a - b)',
     replacement:
@@ -2220,8 +2132,7 @@ export const P11_MUTANTS = [
     id: 'p11g.sort-back-message-objects-windows',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/sorting',
-    description:
-      'Back message object pages serialize sorted numerically by window index',
+    description: 'Back message object pages serialize sorted numerically by window index',
     target:
       '    backMessageObjects: state.backMessageObjects?.size\n      ? [...state.backMessageObjects]\n          .sort(([a], [b]) => a - b)',
     replacement:
@@ -2231,8 +2142,7 @@ export const P11_MUTANTS = [
     id: 'p11g.sort-back-message-objects-entries',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/sorting',
-    description:
-      'Back message object entries serialize sorted numerically by slot ID',
+    description: 'Back message object entries serialize sorted numerically by slot ID',
     target:
       '      ? [...state.backMessageObjects]\n          .sort(([a], [b]) => a - b)\n          .map(([window, objects]) => [\n            window,\n            [...objects]\n              .sort(([a], [b]) => a - b)',
     replacement:
@@ -2251,23 +2161,17 @@ export const P11_MUTANTS = [
     id: 'p11g.save-waku-capture',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/waku',
-    description:
-      'MWND window overrides serialize their waku frame/name tuple',
-    target:
-      '            ...(v.waku ? {waku: [...v.waku] as [number, number]} : {}),',
-    replacement:
-      '            ...(false ? {waku: [...v.waku] as [number, number]} : {}),',
+    description: 'MWND window overrides serialize their waku frame/name tuple',
+    target: '            ...(v.waku ? {waku: [...v.waku] as [number, number]} : {}),',
+    replacement: '            ...(false ? {waku: [...v.waku] as [number, number]} : {}),',
   },
   {
     id: 'p11g.save-waku-restore',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/waku',
-    description:
-      'Restoring MWND overrides reinstates the saved waku frame/name tuple',
-    target:
-      '      ...(ov.waku ? {waku: [...ov.waku] as [number, number]} : {}),',
-    replacement:
-      '      ...(false ? {waku: [...ov.waku] as [number, number]} : {}),',
+    description: 'Restoring MWND overrides reinstates the saved waku frame/name tuple',
+    target: '      ...(ov.waku ? {waku: [...ov.waku] as [number, number]} : {}),',
+    replacement: '      ...(false ? {waku: [...ov.waku] as [number, number]} : {}),',
   },
   {
     id: 'p11g.save-restore-apply-waku',
@@ -2275,8 +2179,7 @@ export const P11_MUTANTS = [
     area: 'save-restore/waku',
     description:
       'Restore applies the active window WAKU override through setMessageWakus after load',
-    target:
-      '  if (waku) state.display.setMessageWakus(state.display.messageWindow, ...waku);',
+    target: '  if (waku) state.display.setMessageWakus(state.display.messageWindow, ...waku);',
     replacement: '  void waku;',
   },
   {
@@ -2287,8 +2190,7 @@ export const P11_MUTANTS = [
       'A completed restored page runs siglusFinishPageWait so faces and replay state clear like a live click',
     target:
       '    if (!save.messagePause) {\n      siglusFinishPageWait(state as unknown as SiglusSceneRunnerState, save.message.index);\n    }',
-    replacement:
-      '    if (!save.messagePause) {\n      void save.message.index;\n    }',
+    replacement: '    if (!save.messagePause) {\n      void save.message.index;\n    }',
   },
   {
     id: 'p11g.save-restore-message-pause-gate',
@@ -2308,15 +2210,14 @@ export const P11_MUTANTS = [
     description:
       'Read flag records require a string scene and integer flag array; malformed rows are skipped',
     target:
-      '          if (typeof key === \'string\' && Array.isArray(value) && value.every(Number.isInteger))',
+      "          if (typeof key === 'string' && Array.isArray(value) && value.every(Number.isInteger))",
     replacement: "          if (typeof key === 'string')",
   },
   {
     id: 'p11g.local-flags-numeric-validation',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/local-flags',
-    description:
-      'System/gallery flag records require an integer key and finite value',
+    description: 'System/gallery flag records require an integer key and finite value',
     target: '        } else if (Number.isInteger(key) && Number.isFinite(value)) {',
     replacement: '        } else if (true) {',
   },
@@ -2344,18 +2245,15 @@ export const P11_MUTANTS = [
     id: 'p11g.slot-validation-stage-cast',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/validation',
-    description:
-      'Slot envelope validation requires stage and cast arrays',
-    target:
-      '    Array.isArray(slot.stage) &&\n    Array.isArray(slot.cast)',
+    description: 'Slot envelope validation requires stage and cast arrays',
+    target: '    Array.isArray(slot.stage) &&\n    Array.isArray(slot.cast)',
     replacement: '    true',
   },
   {
     id: 'p11g.legacy-slot-entry-shape',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/migration',
-    description:
-      'The legacy :slot record is treated as one slot-0 save entry',
+    description: 'The legacy :slot record is treated as one slot-0 save entry',
     target: "      const entries = suffix === 'slot' ? [[0, parsed]] : parsed;",
     replacement: '      const entries = parsed;',
   },
@@ -2363,8 +2261,7 @@ export const P11_MUTANTS = [
     id: 'p11g.legacy-migration-collision',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/migration',
-    description:
-      'Legacy migration never overwrites an existing newer slot record',
+    description: 'Legacy migration never overwrites an existing newer slot record',
     target:
       '          if (records.has(key)) complete = false;\n          else records.set(key, bytes);',
     replacement:
@@ -2394,8 +2291,7 @@ export const P11_MUTANTS = [
     id: 'p11g.unreadable-slot-clear-on-valid',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/unreadable-slot',
-    description:
-      'A readable replacement slot clears its unreadable-slot marker',
+    description: 'A readable replacement slot clears its unreadable-slot marker',
     target: '      state.unreadableSlots?.delete(key);',
     replacement: '      void key;',
   },
@@ -2423,8 +2319,7 @@ export const P11_MUTANTS = [
     id: 'p11g.unreadable-slot-clear-after-write',
     file: 'src/engines/siglus/save-restore.ts',
     area: 'save-restore/unreadable-slot',
-    description:
-      'Writing a replacement slot clears the unreadable-slot marker for that key',
+    description: 'Writing a replacement slot clears the unreadable-slot marker for that key',
     target: '  for (const [key] of stored) state.unreadableSlots?.delete(key);',
     replacement: '  void stored;',
   },
@@ -2434,8 +2329,7 @@ export const P11_MUTANTS = [
     area: 'scene-runner/page-wait',
     description:
       'Leaving a restored or live page stops the voice unless script_koe_dont_stop_on/off overrides the config gate',
-    target:
-      '    if (shouldStopSiglusVoiceOnClear(state as unknown as SiglusMwndFlowState)) {',
+    target: '    if (shouldStopSiglusVoiceOnClear(state as unknown as SiglusMwndFlowState)) {',
     replacement: '    if (false) {',
   },
   {
@@ -2451,8 +2345,7 @@ export const P11_MUTANTS = [
     id: 'p11g.scene-finish-history-voice-stop',
     file: 'src/engines/siglus/scene-runner.ts',
     area: 'scene-runner/page-wait',
-    description:
-      'Page clear also stops the history voice channel',
+    description: 'Page clear also stops the history voice channel',
     target: "      state.audio.stop('history-voice');",
     replacement: '      void state.audio;',
   },
@@ -2469,19 +2362,15 @@ export const P11_MUTANTS = [
     id: 'p11g.scene-finish-pending-text',
     file: 'src/engines/siglus/scene-runner.ts',
     area: 'scene-runner/page-wait',
-    description:
-      'Finishing a page wait clears pendingText for the next page',
-    target:
-      '  state.messageFaces.delete(messageWindow);\n  state.pendingText = false;',
-    replacement:
-      '  state.messageFaces.delete(messageWindow);\n  state.pendingText = true;',
+    description: 'Finishing a page wait clears pendingText for the next page',
+    target: '  state.messageFaces.delete(messageWindow);\n  state.pendingText = false;',
+    replacement: '  state.messageFaces.delete(messageWindow);\n  state.pendingText = true;',
   },
   {
     id: 'p11g.scene-read-flags-flush',
     file: 'src/engines/siglus/scene-runner.ts',
     area: 'scene-runner/read-flags',
-    description:
-      'Scene-runner read flag scheduling delegates to siglusScheduleReadFlagsFlush',
+    description: 'Scene-runner read flag scheduling delegates to siglusScheduleReadFlagsFlush',
     target: '  siglusScheduleReadFlagsFlush(state as unknown as SiglusSaveRestoreState);',
     replacement: '  void state;',
   },
@@ -2489,12 +2378,9 @@ export const P11_MUTANTS = [
     id: 'p11g.scene-reset-back-pages',
     file: 'src/engines/siglus/scene-runner.ts',
     area: 'scene-runner/reset',
-    description:
-      'resetStageForMenu clears both front and back message object pages',
-    target:
-      '  state.messageObjects?.clear();\n  state.backMessageObjects?.clear();',
-    replacement:
-      '  state.messageObjects?.clear();\n  void state.backMessageObjects;',
+    description: 'resetStageForMenu clears both front and back message object pages',
+    target: '  state.messageObjects?.clear();\n  state.backMessageObjects?.clear();',
+    replacement: '  state.messageObjects?.clear();\n  void state.backMessageObjects;',
   },
   {
     id: 'p11g.scene-reset-waku-select',
@@ -2531,10 +2417,8 @@ export const P11_MUTANTS = [
     id: 'p11g.mwnd-op0-clear-pages',
     file: 'src/engines/siglus/mwnd-commands.ts',
     area: 'mwnd/op0-rebuild',
-    description:
-      'A WAKU swap drops stale front message object pages and faces for the window',
-    target:
-      '      state.messageObjects?.delete(idx);\n      state.messageFaces?.delete(idx);',
+    description: 'A WAKU swap drops stale front message object pages and faces for the window',
+    target: '      state.messageObjects?.delete(idx);\n      state.messageFaces?.delete(idx);',
     replacement: '      void state.messageObjects;\n      void state.messageFaces;',
   },
   {
@@ -2545,26 +2429,22 @@ export const P11_MUTANTS = [
       'A WAKU swap resets custom message frame/filter file overrides back to the new WAKU defaults',
     target:
       "      if (state.messageFrameFiles?.delete(idx)) await display?.setMessageFrameFile(idx, '');\n      if (state.messageFilterFiles?.delete(idx)) await display?.setMessageFilterFile(idx, '');",
-    replacement:
-      '      void state.messageFrameFiles;\n      void state.messageFilterFiles;',
+    replacement: '      void state.messageFrameFiles;\n      void state.messageFilterFiles;',
   },
   {
     id: 'p11g.mwnd-op0-release-movies',
     file: 'src/engines/siglus/mwnd-commands.ts',
     area: 'mwnd/op0-rebuild',
-    description:
-      'A WAKU swap releases object movies that were owned by deleted message pages',
+    description: 'A WAKU swap releases object movies that were owned by deleted message pages',
     target:
       '      display?.setMessageWakus(idx, frame, name);\n      releaseUnusedObjectMoviesOf(state);',
-    replacement:
-      '      display?.setMessageWakus(idx, frame, name);\n      void state;',
+    replacement: '      display?.setMessageWakus(idx, frame, name);\n      void state;',
   },
   {
     id: 'p11g.mwnd-op18-async-reveal-wait',
     file: 'src/engines/siglus/mwnd-commands.ts',
     area: 'mwnd/wait',
-    description:
-      'MWND wait descriptor op 18 awaits pending async reveal before continuing',
+    description: 'MWND wait descriptor op 18 awaits pending async reveal before continuing',
     target: '      if (state.asyncReveal) await state.asyncReveal;',
     replacement: '      void state.asyncReveal;',
   },
@@ -2572,8 +2452,7 @@ export const P11_MUTANTS = [
     id: 'p11g.mwnd-op85-name-expansion',
     file: 'src/engines/siglus/mwnd-commands.ts',
     area: 'mwnd/begin-name',
-    description:
-      'MWND op85 resolves namae aliases and expansions before display.name',
+    description: 'MWND op85 resolves namae aliases and expansions before display.name',
     target:
       '          const name = state.namaeAliases?.get(s(0).toLowerCase()) ?? s(0);\n          display.name(expandNamaeOf(state, name));',
     replacement: '          display.name(s(0));',
@@ -2602,8 +2481,7 @@ export const P11_MUTANTS = [
     id: 'p11g.mwnd-path41-visible',
     file: 'src/engines/siglus/mwnd-commands.ts',
     area: 'mwnd/button-restore',
-    description:
-      'Path 32.-1.*.41 restores the button visible flag from the staged child object',
+    description: 'Path 32.-1.*.41 restores the button visible flag from the staged child object',
     target:
       '    display?.setMessageButtonProperty(window, button, 0, Number(Boolean(object?.visible)));',
     replacement: '    display?.setMessageButtonProperty(window, button, 0, 0);',
@@ -2612,8 +2490,7 @@ export const P11_MUTANTS = [
     id: 'p11g.mwnd-path41-x',
     file: 'src/engines/siglus/mwnd-commands.ts',
     area: 'mwnd/button-restore',
-    description:
-      'Path 32.-1.*.41 restores the button x offset from the staged child object',
+    description: 'Path 32.-1.*.41 restores the button x offset from the staged child object',
     target: '    display?.setMessageButtonProperty(window, button, 3, object?.x ?? 0);',
     replacement: '    display?.setMessageButtonProperty(window, button, 3, 0);',
   },
@@ -2621,8 +2498,7 @@ export const P11_MUTANTS = [
     id: 'p11g.mwnd-path41-y',
     file: 'src/engines/siglus/mwnd-commands.ts',
     area: 'mwnd/button-restore',
-    description:
-      'Path 32.-1.*.41 restores the button y offset from the staged child object',
+    description: 'Path 32.-1.*.41 restores the button y offset from the staged child object',
     target: '    display?.setMessageButtonProperty(window, button, 4, object?.y ?? 0);',
     replacement: '    display?.setMessageButtonProperty(window, button, 4, 0);',
   },
@@ -2630,8 +2506,7 @@ export const P11_MUTANTS = [
     id: 'p11g.display-waku-window-guard',
     file: 'src/engines/siglus/display.ts',
     area: 'display/waku-swap',
-    description:
-      'setMessageWakus ignores indices that are not the active message window',
+    description: 'setMessageWakus ignores indices that are not the active message window',
     target: '    if (this.windowIndex !== index || !this.mwndLayout) return;',
     replacement: '    if (false) return;',
   },
@@ -2639,12 +2514,10 @@ export const P11_MUTANTS = [
     id: 'p11g.display-waku-identical-guard',
     file: 'src/engines/siglus/display.ts',
     area: 'display/waku-swap',
-    description:
-      'setMessageWakus is a no-op when both frame and nameplate indices already match',
+    description: 'setMessageWakus is a no-op when both frame and nameplate indices already match',
     target:
       '    if (\n      this.frameIndex === frame &&\n      this.mwndLayout.wakuNo === frame &&\n      this.mwndLayout.nameWakuNo === name\n    )\n      return;',
-    replacement:
-      '    if (false)\n      return;',
+    replacement: '    if (false)\n      return;',
   },
   {
     id: 'p11g.display-finish-close-opening',
@@ -2652,16 +2525,14 @@ export const P11_MUTANTS = [
     area: 'display/waku-swap',
     description:
       'finishMessageClose closes only when a close animation exists and no opening animation is active',
-    target:
-      '    if (this.messageVisibilityAnimation && !this.messageOpening) this.closeMessage();',
+    target: '    if (this.messageVisibilityAnimation && !this.messageOpening) this.closeMessage();',
     replacement: '    if (this.messageVisibilityAnimation) this.closeMessage();',
   },
   {
     id: 'p11g.mwnd-parse-name-waku',
     file: 'src/engines/siglus/mwnd.ts',
     area: 'mwnd/parse',
-    description:
-      'parseMwndWakus parses NAME_WAKU_NO independently from WAKU_NO',
+    description: 'parseMwndWakus parses NAME_WAKU_NO independently from WAKU_NO',
     target: "  const nameWakuNo = parseNativeInt(config.get(prefix + 'NAME_WAKU_NO'), -1);",
     replacement: '  const nameWakuNo = -1;',
   },
@@ -2669,8 +2540,7 @@ export const P11_MUTANTS = [
     id: 'p11g.mwnd-parse-waku-filter-file',
     file: 'src/engines/siglus/mwnd.ts',
     area: 'mwnd/parse',
-    description:
-      'parseWakuFiles reads WAKU.nnn.FILTER_FILE',
+    description: 'parseWakuFiles reads WAKU.nnn.FILTER_FILE',
     target: "    filterFile: parseQuoted(config, prefix + 'FILTER_FILE'),",
     replacement: '    filterFile: undefined,',
   },
@@ -2678,8 +2548,7 @@ export const P11_MUTANTS = [
     id: 'p11g.mwnd-parse-waku-file',
     file: 'src/engines/siglus/mwnd.ts',
     area: 'mwnd/parse',
-    description:
-      'parseWakuFiles reads WAKU.nnn.WAKU_FILE',
+    description: 'parseWakuFiles reads WAKU.nnn.WAKU_FILE',
     target: "    wakuFile: parseQuoted(config, prefix + 'WAKU_FILE'),",
     replacement: '    wakuFile: undefined,',
   },
@@ -2718,8 +2587,7 @@ export const P11_MUTANTS = [
     id: 'p11g.message-text-direct-message-scope',
     file: 'src/engines/siglus/display-message-text.ts',
     area: 'display/message-text',
-    description:
-      'Injected drawObjects receives layerScope message for message objects and faces',
+    description: 'Injected drawObjects receives layerScope message for message objects and faces',
     target: "? state.drawObjects(objects, () => {}, false, 'message')",
     replacement: '? state.drawObjects(objects, () => {}, false)',
   },
@@ -2738,19 +2606,16 @@ export const P11_MUTANTS = [
     id: 'p11g.nameplate-width-name-extend',
     file: 'src/engines/siglus/display-message-text.ts',
     area: 'display/nameplate',
-    description:
-      'Per-frame centered nameplate width requires layout.nameExtendType === 0',
+    description: 'Per-frame centered nameplate width requires layout.nameExtendType === 0',
     target:
       '  const width =\n    layout.nameExtendType === 0 &&\n    asset.config.extendType === 0 &&',
-    replacement:
-      '  const width =\n    asset.config.extendType === 0 &&',
+    replacement: '  const width =\n    asset.config.extendType === 0 &&',
   },
   {
     id: 'p11g.nameplate-width-asset-extend',
     file: 'src/engines/siglus/display-message-text.ts',
     area: 'display/nameplate',
-    description:
-      'Per-frame centered nameplate width requires asset.config.extendType === 0',
+    description: 'Per-frame centered nameplate width requires asset.config.extendType === 0',
     target: '    asset.config.extendType === 0 &&',
     replacement: '    true &&',
   },
@@ -2767,8 +2632,7 @@ export const P11_MUTANTS = [
     id: 'p11g.nameplate-width-origin',
     file: 'src/engines/siglus/display-message-text.ts',
     area: 'display/nameplate',
-    description:
-      'Per-frame centered nameplate width requires an untrimmed frame at x/centerX 0',
+    description: 'Per-frame centered nameplate width requires an untrimmed frame at x/centerX 0',
     target: '    frame.x === 0 &&\n    frame.centerX === 0',
     replacement: '    true',
   },
@@ -2776,8 +2640,7 @@ export const P11_MUTANTS = [
     id: 'p11g.nameplate-width-positive',
     file: 'src/engines/siglus/display-message-text.ts',
     area: 'display/nameplate',
-    description:
-      'Per-frame centered nameplate width requires a positive frame width',
+    description: 'Per-frame centered nameplate width requires a positive frame width',
     target: '    frame.width > 0 &&',
     replacement: '    true &&',
   },
@@ -2814,8 +2677,7 @@ export const P11_MUTANTS = [
     id: 'p11g.font-default-name-fallback',
     file: 'src/engines/siglus/display-message-flow.ts',
     area: 'fonts/gdi',
-    description:
-      'Font choice naming finally falls back to name ID 1 (default family)',
+    description: 'Font choice naming finally falls back to name ID 1 (default family)',
     target: '        names.find(({id, unicode}) => id === 1 && unicode);',
     replacement: '        names.find(({id, unicode}) => id === 16 && unicode);',
   },
@@ -2850,8 +2712,7 @@ export const P11_MUTANTS = [
     id: 'p11g.wipe-staged-delete-back',
     file: 'src/engines/siglus/wipe-pipeline.ts',
     area: 'wipe/staged-message',
-    description:
-      'Promoting a staged back message page removes it from the staged map',
+    description: 'Promoting a staged back message page removes it from the staged map',
     target: '    state.backMessageObjects?.delete(index);',
     replacement: '    void index;',
   },
@@ -2859,8 +2720,7 @@ export const P11_MUTANTS = [
     id: 'p11g.wipe-staged-dirty',
     file: 'src/engines/siglus/wipe-pipeline.ts',
     area: 'wipe/staged-message',
-    description:
-      'Promoting the current message window marks messageObjectsDirty',
+    description: 'Promoting the current message window marks messageObjectsDirty',
     target: '    if (index === mwndWindow) state.messageObjectsDirty = true;',
     replacement: '    if (false) state.messageObjectsDirty = true;',
   },
@@ -2878,8 +2738,7 @@ export const P11_MUTANTS = [
     id: 'p11g.object-visit-back-message-movies',
     file: 'src/engines/siglus/object-media-commands.ts',
     area: 'stage.object/movie',
-    description:
-      'visitSiglusMovieObjects walks back message object pages as owned movie handles',
+    description: 'visitSiglusMovieObjects walks back message object pages as owned movie handles',
     target: "  for (const page of state.backMessageObjects?.values() ?? []) walk(page, 'back');",
     replacement: '  void state.backMessageObjects;',
   },
@@ -2917,8 +2776,7 @@ export const P11_MUTANTS = [
     id: 'p11g.object-virtual-button-visible',
     file: 'src/engines/siglus/object-properties.ts',
     area: 'stage.object/button-proxy',
-    description:
-      'The synthesized button view maps property 0 to visible',
+    description: 'The synthesized button view maps property 0 to visible',
     target: '      visible: Boolean(read(0)),',
     replacement: '      visible: false,',
   },
@@ -2926,8 +2784,7 @@ export const P11_MUTANTS = [
     id: 'p11g.stream-sync-to-output-gate',
     file: 'src/video/stream-voice.ts',
     area: 'video/av-sync',
-    description:
-      'Device-output presentation alignment applies only when syncToOutput is enabled',
+    description: 'Device-output presentation alignment applies only when syncToOutput is enabled',
     target:
       '    if (!this.options.syncToOutput || !this.playing || !this.info?.channels) return render;',
     replacement: '    if (!this.playing || !this.info?.channels) return render;',
@@ -2936,8 +2793,7 @@ export const P11_MUTANTS = [
     id: 'p11g.stream-latency-base',
     file: 'src/video/stream-voice.ts',
     area: 'video/av-sync',
-    description:
-      'Fallback output position subtracts context.baseLatency as well as outputLatency',
+    description: 'Fallback output position subtracts context.baseLatency as well as outputLatency',
     target:
       '        : this.context.currentTime -\n          (this.context.baseLatency || 0) -\n          (this.context.outputLatency || 0);',
     replacement:
@@ -2958,8 +2814,7 @@ export const P11_MUTANTS = [
     id: 'p11g.stream-output-monotonic',
     file: 'src/video/stream-voice.ts',
     area: 'video/av-sync',
-    description:
-      'Presentation position is monotonic across driver timestamp jitter/reset',
+    description: 'Presentation position is monotonic across driver timestamp jitter/reset',
     target:
       '    this.lastPresentation = Math.max(\n      this.lastPresentation,\n      this.offset,\n      Math.min(render, output - this.epoch),\n    );',
     replacement:
@@ -2969,8 +2824,7 @@ export const P11_MUTANTS = [
     id: 'p11g.stream-output-render-clamp',
     file: 'src/video/stream-voice.ts',
     area: 'video/av-sync',
-    description:
-      'Device presentation position is clamped to the audio render position',
+    description: 'Device presentation position is clamped to the audio render position',
     target: '      Math.min(render, output - this.epoch),',
     replacement: '      Math.max(render, output - this.epoch),',
   },
@@ -2980,17 +2834,14 @@ export const P11_MUTANTS = [
     area: 'video/av-sync',
     description:
       'Late audio chunks trim against renderPosition, not the output-lagged presentation position',
-    target:
-      '    const position = this.renderPosition();\n    for (const chunk of this.audio) {',
-    replacement:
-      '    const position = this.position();\n    for (const chunk of this.audio) {',
+    target: '    const position = this.renderPosition();\n    for (const chunk of this.audio) {',
+    replacement: '    const position = this.position();\n    for (const chunk of this.audio) {',
   },
   {
     id: 'p11g.stream-audio-short-render-position',
     file: 'src/video/stream-voice.ts',
     area: 'video/av-sync',
-    description:
-      'Audio-prefetch shortfall uses the render clock while output presentation lags',
+    description: 'Audio-prefetch shortfall uses the render clock while output presentation lags',
     target: '            this.audioShort(info, this.renderPosition()))))',
     replacement: '            this.audioShort(info, position))))',
   },
@@ -2998,8 +2849,7 @@ export const P11_MUTANTS = [
     id: 'p11g.browser-video-prefetch-seconds',
     file: 'src/video/browser-stream-player.ts',
     area: 'video/av-sync',
-    description:
-      'The browser movie voice uses a 1.5s video prefetch window for 1080p VC-1 bursts',
+    description: 'The browser movie voice uses a 1.5s video prefetch window for 1080p VC-1 bursts',
     target:
       '    this.voice = new StreamMovieVoice(context, source, {\n      videoPrefetchSeconds: 1.5,\n      syncToOutput: true,\n    });',
     replacement:
@@ -3009,8 +2859,7 @@ export const P11_MUTANTS = [
     id: 'p11g.browser-sync-to-output',
     file: 'src/video/browser-stream-player.ts',
     area: 'video/av-sync',
-    description:
-      'The browser movie voice syncs pictures and completion to the device output clock',
+    description: 'The browser movie voice syncs pictures and completion to the device output clock',
     target:
       '    this.voice = new StreamMovieVoice(context, source, {\n      videoPrefetchSeconds: 1.5,\n      syncToOutput: true,\n    });',
     replacement:
@@ -3022,8 +2871,7 @@ export const P11_MUTANTS = [
     area: 'video/av-sync',
     description:
       'A timer bounds animation-frame presentation delay so throttled rAF cannot let audio run ahead',
-    target:
-      '      const timer = setTimeout(run, Math.max(16, 750 / this.info.frameRate));',
+    target: '      const timer = setTimeout(run, Math.max(16, 750 / this.info.frameRate));',
     replacement: '      const timer = setTimeout(run, 60000);',
   },
   {
@@ -3039,10 +2887,8 @@ export const P11_MUTANTS = [
     id: 'p11g.reveal-now-domain',
     file: 'src/engines/siglus/player-bootstrap.ts',
     area: 'reveal/pause',
-    description:
-      'Reveal remaining/visible math reads the real or game clock matching realTime',
-    target:
-      '  const now = () => (realTime ? siglusRealNow(clockHost) : siglusGameNow(clockHost));',
+    description: 'Reveal remaining/visible math reads the real or game clock matching realTime',
+    target: '  const now = () => (realTime ? siglusRealNow(clockHost) : siglusGameNow(clockHost));',
     replacement: '  const now = () => siglusGameNow(clockHost);',
   },
   {
@@ -3060,12 +2906,9 @@ export const P11_MUTANTS = [
     id: 'p11g.reveal-delay-realtime-arg',
     file: 'src/engines/siglus/player-bootstrap.ts',
     area: 'reveal/pause',
-    description:
-      'Reveal passes gameTime = !realTime to the player delay hook',
-    target:
-      "  if (hasFunction(state, 'delay')) return state.delay!(time, true, true, !realTime);",
-    replacement:
-      "  if (hasFunction(state, 'delay')) return state.delay!(time, true, true, false);",
+    description: 'Reveal passes gameTime = !realTime to the player delay hook',
+    target: "  if (hasFunction(state, 'delay')) return state.delay!(time, true, true, !realTime);",
+    replacement: "  if (hasFunction(state, 'delay')) return state.delay!(time, true, true, false);",
   },
   {
     id: 'p11g.reveal-fallback-wait-handler',
@@ -3073,10 +2916,8 @@ export const P11_MUTANTS = [
     area: 'reveal/pause',
     description:
       'The reveal fallback delay installs state.wait so page input can resolve the pending glyph step',
-    target:
-      '    state.wait = finish;\n    cancelTimer = siglusScheduleClockDeadline(',
-    replacement:
-      '    void finish;\n    cancelTimer = siglusScheduleClockDeadline(',
+    target: '    state.wait = finish;\n    cancelTimer = siglusScheduleClockDeadline(',
+    replacement: '    void finish;\n    cancelTimer = siglusScheduleClockDeadline(',
   },
   {
     id: 'p11g.clock-paused-zero-deadline',
@@ -3091,8 +2932,7 @@ export const P11_MUTANTS = [
     id: 'p11g.player-print-render-message-objects',
     file: 'src/engines/siglus/player.ts',
     area: 'player/message-objects',
-    description:
-      'printMessage flushes dirty message objects before painting faces/text',
+    description: 'printMessage flushes dirty message objects before painting faces/text',
     target: '    if (this.messageObjectsDirty) await this.renderMessageObjects();',
     replacement: '    void this.messageObjectsDirty;',
   },
@@ -3141,8 +2981,7 @@ export const P11_MUTANTS = [
     area: 'excall/counter-clock',
     description:
       'Restart counter variants inherit their owner clock instead of a previous real-time counter tag',
-    target:
-      '    (!restart && counter !== undefined && realTimeCounters.has(counter));',
+    target: '    (!restart && counter !== undefined && realTimeCounters.has(counter));',
     replacement: '    (counter !== undefined && realTimeCounters.has(counter));',
   },
 ];

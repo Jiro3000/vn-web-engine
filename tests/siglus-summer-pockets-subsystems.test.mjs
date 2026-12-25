@@ -1424,6 +1424,44 @@ test('global.sel (19) routes through active MWND op5 when available; get_title a
   assert.equal(await siglusDispatchCommand(plain, {path: [75], args: [], named: []}), '');
   plain.saveTitle = 'Chapter 3';
   assert.equal(await siglusDispatchCommand(plain, {path: [75], args: [], named: []}), 'Chapter 3');
+  // MWND op 5 honors an own-property runSelbtn stub (headless harnesses) without
+  // recursing into a prototype runSelbtn wrapper on real SiglusPlayer instances.
+  const ownCalls = [];
+  const ownState = {
+    display: {messageWindow: 0},
+    runSelbtn: async (cmd, cancelable) => {
+      ownCalls.push([cmd.args, cancelable]);
+      return 1;
+    },
+  };
+  assert.equal(
+    await siglusStageMwndCommand(
+      ownState,
+      {path: [19], args: ['X', 'Y'], named: []},
+      [38, 3, -1, 0, 5],
+      ['X', 'Y'],
+    ),
+    1,
+  );
+  assert.deepEqual(ownCalls, [[['X', 'Y'], false]]);
+  const protoCalls = [];
+  const protoState = Object.create({
+    runSelbtn: async () => {
+      protoCalls.push('proto');
+      return 9;
+    },
+  });
+  protoState.display = {messageWindow: 0};
+  assert.equal(
+    await siglusStageMwndCommand(
+      protoState,
+      {path: [19], args: [], named: []},
+      [38, 3, -1, 0, 5],
+      [],
+    ),
+    -1,
+  );
+  assert.deepEqual(protoCalls, []);
   // system.shell_open_web (92.5) forwards to host and returns 0.
   const hits = [];
   const shellState = {

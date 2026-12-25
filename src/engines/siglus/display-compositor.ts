@@ -2357,8 +2357,12 @@ export async function siglusAppendObjects(
               return;
             }
             content.hidden = hiddenCut;
+            const zeroOpacityNow =
+              hasSiglusZeroOpacityMarker(content) || hasSiglusZeroOpacityMarker(parent);
             if (hiddenCut) content.style.pointerEvents = 'none';
-            else content.style.pointerEvents = supported && !clickDisabled && !ancestorZeroOpacity ? 'auto' : 'none';
+            else
+              content.style.pointerEvents =
+                supported && !clickDisabled && !zeroOpacityNow ? 'auto' : 'none';
             if (canvas) {
               const ctx = canvas.getContext('2d');
               ctx?.clearRect(0, 0, canvas.width, canvas.height);

@@ -34,10 +34,6 @@ const EVIDENCE_PATH = path.join(REPO_ROOT, 'docs/siglus/verified-evidence.json')
 const LEDGER_OUT_PATH = path.join(REPO_ROOT, 'docs/siglus/verification-ledger.json');
 const REPORT_OUT_PATH = path.join(REPO_ROOT, 'docs/siglus/COVERAGE.md');
 const MUTATION_REPORT_PATH = path.join(REPO_ROOT, 'docs/siglus/mutation-report.json');
-const MUTATION_CHECKPOINT_PATH = path.join(
-  REPO_ROOT,
-  'targetgame/siglus-inventory/checkpoints/mutation-checkpoint.json',
-);
 const BROWSER_OBSERVED_PATH = path.join(REPO_ROOT, 'docs/siglus/browser-observed.json');
 
 const SIGLUS_ENGINE_DIR = path.join(REPO_ROOT, 'src/engines/siglus');
@@ -2502,23 +2498,6 @@ export function buildLedger({
   if (fs.existsSync(MUTATION_REPORT_PATH)) {
     const mutDoc = JSON.parse(fs.readFileSync(MUTATION_REPORT_PATH, 'utf8'));
     mutationResults = mutDoc.results ?? [];
-  }
-  if (fs.existsSync(MUTATION_CHECKPOINT_PATH)) {
-    try {
-      const checkpoint = JSON.parse(fs.readFileSync(MUTATION_CHECKPOINT_PATH, 'utf8'));
-      const catalogById = new Map(MUTATION_CATALOG.map((m) => [m.id, m]));
-      const known = new Set(mutationResults.map((m) => m.id));
-      for (const raw of Object.values(checkpoint.results ?? {})) {
-        if (!raw?.id || raw.status !== 'killed' || known.has(raw.id)) continue;
-        const meta = catalogById.get(raw.id);
-        if (!meta) continue;
-        mutationResults.push({...meta, ...raw});
-        known.add(raw.id);
-      }
-    } catch {
-      // Checkpoint is a local resumable cache; the committed report remains
-      // the authoritative artifact when the cache is absent or unreadable.
-    }
   }
   for (const m of mutationResults) {
     if (m.status !== 'killed') continue;

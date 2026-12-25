@@ -223,6 +223,7 @@ export interface SiglusMwndCommandsState {
     backStage?: boolean,
   ) => Promise<number | undefined> | number | undefined;
   releaseUnusedObjectMovies?: () => void;
+  runSelbtn?: (command: SiglusCommand, cancelable: boolean) => Promise<number> | number;
   msgAsyncMode377?: boolean;
   renderObjects?: () => Promise<void> | void;
   expandNamae?: (text: string) => string;
@@ -381,6 +382,14 @@ export async function siglusStageMwndCommand(
     if (op === 5) {
       // Native 1.1.141.3 global.sel (19) 0x55173c delegates to the active
       // MWND receiver's selection handler 0x554ae1 (dispatch index 5+5).
+      // Respect own-property runSelbtn stubs (headless harnesses / tests)
+      // while avoiding recursion with SiglusPlayer.prototype.runSelbtn.
+      if (
+        Object.prototype.hasOwnProperty.call(state, 'runSelbtn') &&
+        typeof state.runSelbtn === 'function'
+      ) {
+        return state.runSelbtn(command, false);
+      }
       return siglusRunSelbtn(state, command, false);
     }
     if (op === 18) {
