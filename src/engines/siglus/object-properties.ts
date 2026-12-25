@@ -1049,14 +1049,19 @@ export function siglusProperty(
     // expand the vector; only resized slots read back their stored value.
     const idx = path[address.index + 4]!;
     const trs = (object.trOffsets ??= []);
-    if (value !== undefined && idx >= 0 && idx < trs.length) {
+    // 140 (0x55dea0) and 141 (0x55d9f0) share the same rep vector; the
+    // resized slot count gates this access even when the offset array was
+    // created later or preserved across an event-list resize.
+    const limit = object.offsetEventCounts?.tr ?? trs.length;
+    if (value !== undefined && idx >= 0 && idx < limit) {
+      while (trs.length <= idx) trs.push(255);
       const next = Number(value) | 0;
       if (trs[idx] !== next) {
         trs[idx] = next;
         markObjectsDirtyOf(state, path);
       }
     }
-    return idx >= 0 && idx < trs.length ? (trs[idx] ?? 255) : 0;
+    return idx >= 0 && idx < limit ? (trs[idx] ?? 255) : 0;
   }
   if (property === 12 || property === 13) {
     const cur = object.scale ?? [1000, 1000];

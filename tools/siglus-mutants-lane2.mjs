@@ -426,9 +426,9 @@ export const LANE2_MUTANTS = [
     description:
       'cmd:38.3.-1.*.53.-1.*.63.2 face y_rep resize stores the exact int32 count, not count plus one',
     target:
-      '    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    offsets.length = Math.max(0, n(0) | 0);',
+      '    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    const length = Math.max(0, n(0) | 0);\n    offsets.length = length;',
     replacement:
-      '    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    offsets.length = Math.max(0, (n(0) | 0) + 1);',
+      '    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    const length = Math.max(0, (n(0) | 0) + 1);\n    offsets.length = length;',
   },
   {
     id: 'l2s1.msgobj-type-invert',

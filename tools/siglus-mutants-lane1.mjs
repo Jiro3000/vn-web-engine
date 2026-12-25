@@ -162,8 +162,10 @@ export const LANE1_MUTANTS = [
     area: 'lane1-objects',
     description:
       'Front child y-offset resize 38.2.-1.*.93.-1.*.63.2 keeps one extra element and stale offset event',
-    target: "    offsets.length = Math.max(0, n(0) | 0);\n    if (axis !== 'z') {",
-    replacement: "    offsets.length = Math.max(0, n(0) | 0) + 1;\n    if (axis !== 'z') {",
+    target:
+      "    offsets.length = length;\n    // Native 54/63/110 (0x55d9f0) and 112/113/114 (0x55dea0) address the\n    // same per-axis rep-slot vector; keep the shared slot count in sync.\n    (object.offsetEventCounts ??= {})[axis] = length;\n    if (axis !== 'z') {",
+    replacement:
+      "    offsets.length = length + 1;\n    // Native 54/63/110 (0x55d9f0) and 112/113/114 (0x55dea0) address the\n    // same per-axis rep-slot vector; keep the shared slot count in sync.\n    (object.offsetEventCounts ??= {})[axis] = length;\n    if (axis !== 'z') {",
   },
   {
     id: 'l1s1.cmd-71-rotatez-dropped',

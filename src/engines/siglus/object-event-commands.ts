@@ -375,6 +375,9 @@ export async function siglusObjectIntEventCommand(
     // (unsigned count, >0x5d1745d throws; Pillar2 #88).
     const count = siglusResizeCount(n(0), 0x5d1745d, 'object.tr_rep_eve');
     (object.offsetEventCounts ??= {}).tr = count;
+    const trs = (object.trOffsets ??= []);
+    while (trs.length < count) trs.push(255);
+    trs.length = count;
     for (const key of object.intEvents?.keys() ?? []) {
       if (key.startsWith('tr_rep:') && Number(key.slice(7)) >= count) object.intEvents?.delete(key);
     }
@@ -594,7 +597,11 @@ export async function siglusObjectIntEventCommand(
   if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {
     const axis = command === 54 ? 'x' : command === 63 ? 'y' : 'z';
     const offsets = ((object.positionOffsets ??= {})[axis] ??= []);
-    offsets.length = Math.max(0, n(0) | 0);
+    const length = Math.max(0, n(0) | 0);
+    offsets.length = length;
+    // Native 54/63/110 (0x55d9f0) and 112/113/114 (0x55dea0) address the
+    // same per-axis rep-slot vector; keep the shared slot count in sync.
+    (object.offsetEventCounts ??= {})[axis] = length;
     if (axis !== 'z') {
       const events = object.offsetEvents?.[axis];
       for (const index of events?.keys() ?? []) if (index >= offsets.length) events?.delete(index);

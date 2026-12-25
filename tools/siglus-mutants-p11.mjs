@@ -1160,4 +1160,395 @@ export const P11_MUTANTS = [
     target: '    if (value !== undefined) flags[idx] = Number(value) | 0;',
     replacement: '    if (value !== undefined) void flags[idx];',
   },
+  // Phase 11 slice 07: depth-1 nested child-object commands/properties
+  // (cross-version child traversal 0x559200/0x5551e0 + shared rep vectors).
+  {
+    id: 'p11e.child-opacity-tuple-from',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/int-event',
+    description:
+      'Object 72.7 set_real stores the start override in the opacity tuple (cmd:38.2.-1.*.93.-1.*.72.7, 0x55db90)',
+    target:
+      "      const opacityTuple: NonNullable<DrawObject['opacity']> = [\n        target,\n        duration,\n        waitDelay,\n        easing,\n        from,\n      ];",
+    replacement:
+      "      const opacityTuple: NonNullable<DrawObject['opacity']> = [\n        target,\n        duration,\n        waitDelay,\n        easing,\n        255,\n      ];",
+  },
+  {
+    id: 'p11e.child-intevent-end-delete',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/int-event',
+    description:
+      'Object intEvent end (op 3) deletes the child channel event (cmd:38.2.-1.*.93.-1.*.75.3, 0x55db90)',
+    target:
+      '  if (op === 3) {\n    // intevent.end (0x55db90 case 3): marks loop_type=-1 without overwriting base_value (+0x04).\n    events.delete(key);\n    clearDomAnim();\n    return 0;\n  }',
+    replacement:
+      '  if (op === 3) {\n    // intevent.end (0x55db90 case 3): marks loop_type=-1 without overwriting base_value (+0x04).\n    clearDomAnim();\n    return 0;\n  }',
+  },
+  {
+    id: 'p11e.child-bright-set-real',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/int-event',
+    description:
+      'Object 75.7 bright set_real stores the child bright base (cmd:38.2.-1.*.93.-1.*.75.7, 0x55db90)',
+    target: '      else if (command === 75) (object.colorProps ??= {}).bright = v;',
+    replacement: '      else if (command === 75) void v;',
+  },
+  {
+    id: 'p11e.child-dark-set',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/int-event',
+    description:
+      'Object 76.0 dark set stores the child dark base (cmd:38.2.-1.*.93.-1.*.76.0, 0x55db90)',
+    target: '      else if (command === 76) (object.colorProps ??= {}).dark = v;',
+    replacement: '      else if (command === 76) void v;',
+  },
+  {
+    id: 'p11e.child-rotate-y-set',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/int-event',
+    description:
+      'Object 70.7 rotate_y set_real stores the child rotateY base (cmd:38.2.-1.*.93.-1.*.70.7, 0x55db90)',
+    target: '      else if (command === 70) object.rotateY = v;',
+    replacement: '      else if (command === 70) void v;',
+  },
+  {
+    id: 'p11e.child-rotate-z-set',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/int-event',
+    description:
+      'Object 71.7 rotate_z set_real stores the child rotateZ base (cmd:38.2.-1.*.93.-1.*.71.7, 0x55db90)',
+    target: '      else if (command === 71) object.rotateZ = v;',
+    replacement: '      else if (command === 71) void v;',
+  },
+  {
+    id: 'p11e.child-scale-set-real-axis',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/int-event',
+    description:
+      'Object 67/68 set_real writes the requested scale axis on the child (cmd:38.2.-1.*.93.-1.*.67.7 cmd:38.2.-1.*.93.-1.*.68.7 cmd:65.1.2.-1.*.93.-1.*.67.0)',
+    target:
+      '        object.scale = axisIdx === 0 ? [target, previousScale[1]] : [previousScale[0], target];',
+    replacement: '        object.scale = [previousScale[0], target];',
+  },
+  {
+    id: 'p11e.child-int-event-axis',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/int-event',
+    description:
+      'Object 51/67 intEvent selects x for x channels, not y (cmd:38.2.-1.*.93.-1.*.51.7 cmd:38.2.-1.*.93.-1.*.51.2 cmd:38.2.-1.*.93.-1.*.64.2)',
+    target: "      const axis = command === 51 || command === 67 ? 'x' : 'y';",
+    replacement: "      const axis = 'y';",
+  },
+  {
+    id: 'p11e.child-dst-clip-index',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/int-event',
+    description:
+      'Object 106/108 dst_clip intEvents write clip[edge+1] on the child (cmd:38.2.-1.*.93.-1.*.106.7 cmd:38.2.-1.*.93.-1.*.108.7)',
+    target: '      (value) => {\n        clip[edge + 1] = value;\n      },',
+    replacement: '      (value) => {\n        clip[edge] = value;\n      },',
+  },
+  {
+    id: 'p11e.child-wait-delay-rem',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/int-event',
+    description:
+      'Child intEvent wait delays the remaining duration (cmd:65.1.2.-1.*.93.-1.*.67.4 cmd:65.1.2.-1.*.93.-1.*.51.4, 0x67dd50)',
+    target:
+      '      skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(rem, op === 10);',
+    replacement:
+      '      skipped = state.skipping ? (op === 10 ? 1 : 0) : await state.delay(0, op === 10);',
+  },
+  {
+    id: 'p11e.child-all-eve-check',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/int-event',
+    description:
+      'all_eve.check reports a running child event (cmd:38.2.-1.*.93.-1.*.91.2, 0x600170)',
+    target: '      if (op === 2) return Number(maxRem > 0);',
+    replacement: '      if (op === 2) return 0;',
+  },
+  {
+    id: 'p11e.child-intevent-turn-mode',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/int-event',
+    description:
+      'IntEvent turn ops store mode 2 on the child (cmd:38.2.-1.*.93.-1.*.75.9 cmd:38.2.-1.*.93.-1.*.51.2 cmd:38.2.-1.*.93.-1.*.64.2, 0x5d2140)',
+    target: '      mode: op === 1 || op === 8 ? 1 : 2,',
+    replacement: '      mode: 1,',
+  },
+  {
+    id: 'p11e.child-rep-slot-turn-direction',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/rep-eve',
+    description:
+      'Rep slot turn ops (112/113 .2) alternate the child offset event (cmd:37.2.-1.*.93.-1.*.112.-1.*.2 cmd:37.2.-1.*.93.-1.*.113.-1.*.2, 0x55db90)',
+    target:
+      "      const direction = operation === 2 || operation === 9 ? 'alternate' : 'normal';",
+    replacement: "      const direction = 'normal';",
+  },
+  {
+    id: 'p11e.child-rep-slot-set-target',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/rep-eve',
+    description:
+      '112.-1.*.7 set_real writes the settled child offset target (cmd:38.2.-1.*.93.-1.*.112.-1.*.7, 0x55db90)',
+    target: '    offsets[indexInList] = target;',
+    replacement: '    void target;',
+  },
+  {
+    id: 'p11e.child-rep-resize-purge',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/rep-eve',
+    description:
+      '112.1/113.1 resize purges child event slots at/above the new count (cmd:37.2.-1.*.93.-1.*.112.1 cmd:37.2.-1.*.93.-1.*.113.1)',
+    target:
+      '      for (const index of events?.keys() ?? []) if (index >= count) events?.delete(index);',
+    replacement:
+      '      for (const index of events?.keys() ?? []) if (index > count) events?.delete(index);',
+  },
+  {
+    id: 'p11e.child-rep-slot-bound',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/rep-eve',
+    description:
+      '112/113 slot ops reject indices beyond the resized child rep count (cmd:37.2.-1.*.93.-1.*.112.1)',
+    target:
+      '    if (indexInList < 0 || indexInList >= (object.offsetEventCounts?.[axis] ?? Infinity)) return 0;',
+    replacement: '    if (indexInList < 0) return 0;',
+  },
+  {
+    id: 'p11e.child-axis-resize-sync',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/rep-eve',
+    description:
+      '54.2 x_rep.resize syncs offsetEventCounts with the shared rep slot count (cmd:65.1.2.-1.*.93.-1.*.54.2, 0x55d9f0/0x561640)',
+    target: '    (object.offsetEventCounts ??= {})[axis] = length;',
+    replacement: '    void length;',
+  },
+  {
+    id: 'p11e.child-rep-resize-length',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/rep-eve',
+    description:
+      '54.2 x_rep.resize truncates the child base offset array (cmd:65.1.2.-1.*.93.-1.*.54.2, 0x561640)',
+    target: '    offsets.length = length;',
+    replacement: '    void length;',
+  },
+  {
+    id: 'p11e.child-tr-resize-sync',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage.object/tr-rep',
+    description:
+      '141.2 tr_rep.resize syncs the shared tr_rep_eve slot count (cmd:38.2.-1.*.93.-1.*.141.2 cmd:38.2.-1.*.93.-1.*.140.-1.*.7, 0x559e7c)',
+    target: '    (object.offsetEventCounts ??= {}).tr = size;',
+    replacement: '    void size;',
+  },
+  {
+    id: 'p11e.child-tr-resize-default',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage.object/tr-rep',
+    description:
+      '141.2 tr_rep.resize pads new child slots with the native 255 default (cmd:38.2.-1.*.93.-1.*.141.2 prop:38.2.-1.*.93.-1.*.141.-1.*)',
+    target: '    while (trs.length < size) trs.push(255);',
+    replacement: '    while (trs.length < size) trs.push(0);',
+  },
+  {
+    id: 'p11e.child-tr-slot-default',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/tr-rep-eve',
+    description:
+      'Unresized tr_rep_eve slots pad with the 255 default on child/object set (cmd:38.2.-1.*.93.-1.*.140.-1.*.7)',
+    target: '    while (trs.length <= slot) trs.push(255);',
+    replacement: '    while (trs.length <= slot) trs.push(0);',
+  },
+  {
+    id: 'p11e.child-tr-slot-bound',
+    file: 'src/engines/siglus/object-event-commands.ts',
+    area: 'stage.object/tr-rep-eve',
+    description:
+      '140.-1.*.7 rejects slots at/above the resized tr_rep_eve count (cmd:38.2.-1.*.93.-1.*.140.-1.*.7)',
+    target:
+      '    if (slot < 0 || slot >= (object.offsetEventCounts?.tr ?? Infinity)) return 0;',
+    replacement: '    if (slot < 0) return 0;',
+  },
+  {
+    id: 'p11e.child-movie-loop-meta',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'stage.object/movie',
+    description:
+      '121 create_movie_loop marks child movieMeta.loop true (cmd:38.2.-1.*.93.-1.*.121, 0x55b3ec)',
+    target:
+      '      movieMeta: {loop: command === 121, autoFree, readyOnly, realTime},',
+    replacement:
+      '      movieMeta: {loop: false, autoFree, readyOnly, realTime},',
+  },
+  {
+    id: 'p11e.child-movie-autofree-meta',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'stage.object/movie',
+    description:
+      '120/121 child create_movie defaults auto_free true (cmd:65.1.2.-1.*.93.-1.*.120 cmd:38.2.-1.*.93.-1.*.121, 0x55b415)',
+    target:
+      '      movieMeta: {loop: command === 121, autoFree, readyOnly, realTime},',
+    replacement:
+      '      movieMeta: {loop: command === 121, autoFree: false, readyOnly, realTime},',
+  },
+  {
+    id: 'p11e.child-movie-seek',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage.object/movie',
+    description:
+      '137 seeks the child object movie to the raw dword argument (cmd:38.2.-1.*.93.-1.*.137, 0x55c278)',
+    target: '    object.movie?.seek(argNumber(args, 0) | 0);',
+    replacement: '    void args;',
+  },
+  {
+    id: 'p11e.child-movie-autofree-delete',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage.object/movie',
+    description:
+      '142 movie_wait_key auto-frees the waiting child slot when auto_free is set (cmd:38.2.-1.*.93.-1.*.142, 0x55c30b)',
+    target: '  if (object.movieMeta?.autoFree && page.get(id) === object) {',
+    replacement: '  if (false && object.movieMeta?.autoFree && page.get(id) === object) {',
+  },
+  {
+    id: 'p11e.child-thumbnail-load',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'stage.object/thumbnail',
+    description:
+      '116 create_thumbnail loads the save-slot thumbnail onto the child (cmd:38.2.-1.*.93.-1.*.116, 0x55b259)',
+    target:
+      '    const frames = thumbnail ? [await state.display.savedThumbnail(thumbnail)] : [];',
+    replacement: '    const frames = thumbnail ? [] : [];',
+  },
+  {
+    id: 'p11e.child-button-disable-state',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage.object/button',
+    description:
+      '97 disables the child button state (cmd:38.2.-1.*.93.-1.*.97, 0x55c50a)',
+    target: "    object.disabled = true;\n    object.buttonState = 'disable';",
+    replacement: "    object.disabled = false;\n    object.buttonState = 'normal';",
+  },
+  {
+    id: 'p11e.child-string-getter',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage.object/string',
+    description:
+      '135 get_string returns the child text value (cmd:38.2.-1.*.93.-1.*.135, 0x55bb82)',
+    target: "  return object?.text?.value ?? '';",
+    replacement: "  return '';",
+  },
+  {
+    id: 'p11e.child-center-rep-command',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'stage.object/center',
+    description:
+      '159 set_center_rep stores x/y (and optional z) on the EXCALL child (cmd:65.1.2.-1.*.93.-1.*.159, 0x559927)',
+    target:
+      '      object.centerRep = center;\n      if (args.length >= 3) object.centerRepZ = n(2) | 0;',
+    replacement:
+      '      object.centerRep = [0, 0];\n      if (args.length >= 3) object.centerRepZ = n(2) | 0;',
+  },
+  {
+    id: 'p11e.child-create-number-graphic',
+    file: 'src/engines/siglus/object-create-commands.ts',
+    area: 'stage.object/number',
+    description:
+      '132 create_number builds the child digit frame from numberGraphic (cmd:65.1.2.-1.*.93.-1.*.132, 0x55af3e)',
+    target: '    const frame = await state.display.numberGraphic(name, spec);',
+    replacement: '    const frame = undefined;',
+  },
+  {
+    id: 'p11e.child-set-number-branch',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage.object/number',
+    description:
+      '133 set_number updates the child number value (cmd:65.1.2.-1.*.93.-1.*.133, 0x55bd36)',
+    target: '  if (command === 133) {',
+    replacement: '  if (command === 999) {',
+  },
+  {
+    id: 'p11e.child-number-rebuild-gate',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage.object/number',
+    description:
+      '133/134 rebuild the child digit frame only when the number or params change (cmd:65.1.2.-1.*.93.-1.*.133 cmd:65.1.2.-1.*.93.-1.*.134)',
+    target:
+      '  let changed = !hadSpec || !object.frames.length || object.pattern !== 0;',
+    replacement: '  let changed = true;',
+  },
+  {
+    id: 'p11e.child-gan-load-file',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage.object/gan',
+    description:
+      '16777216 load_gan stores the child GAN filename (cmd:37.2.-1.*.93.-1.*.16777216, 0x55c914)',
+    target: "  object.gan = {file: String(args[0] ?? '')};",
+    replacement: "  object.gan = {file: String(args[0] ?? '').slice(0, 0)};",
+  },
+  {
+    id: 'p11e.child-gan-start-real',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage.object/gan',
+    description:
+      '16777217 start_gan preserves the optional real-time flag on the child (cmd:37.2.-1.*.93.-1.*.16777217, 0x6923b0)',
+    target:
+      '    real: args.length >= 3 ? (argNumber(args, 2) | 0) !== 0 : false,',
+    replacement: '    real: false,',
+  },
+  {
+    id: 'p11e.child-color-clamp',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/color-clamp',
+    description:
+      'Child color properties 31/57/58/59 clamp to [0,255] (prop:38.2.-1.*.93.-1.*.31 prop:38.2.-1.*.93.-1.*.57 prop:38.2.-1.*.93.-1.*.58 prop:38.2.-1.*.93.-1.*.59)',
+    target:
+      '        const next = Math.min(255, Math.max(0, Number(value) | 0));\n        if ((cp[k] ?? 0) !== next) {',
+    replacement:
+      '        const next = Number(value) | 0;\n        if ((cp[k] ?? 0) !== next) {',
+  },
+  {
+    id: 'p11e.child-click-disable-write',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/click-disable',
+    description:
+      'Child click_disable property 139 stores the boolean state (prop:38.2.-1.*.93.-1.*.139 prop:65.1.2.-1.*.93.-1.*.139)',
+    target: '        object.clickDisable = next;',
+    replacement: '        object.clickDisable = false;',
+  },
+  {
+    id: 'p11e.child-scale-x-property',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/scale',
+    description:
+      'EXCALL child scale_x property 12 writes the x lane (prop:65.1.2.-1.*.93.-1.*.12)',
+    target:
+      '        object.scale = property === 12 ? [next, cur[1]] : [cur[0], next];',
+    replacement:
+      '        object.scale = property === 12 ? [cur[0], next] : [cur[0], next];',
+  },
+  {
+    id: 'p11e.child-center-rep-y-property',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/center-rep',
+    description:
+      'Back child center_rep_y property 10 writes the y lane (prop:37.2.-1.*.93.-1.*.10)',
+    target:
+      '        object.centerRep = property === 9 ? [next, cur[1]] : [cur[0], next];',
+    replacement:
+      '        object.centerRep = property === 9 ? [next, cur[1]] : [next, cur[0]];',
+  },
+  {
+    id: 'p11e.child-rotate-y-property',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/rotate',
+    description:
+      'Child rotate_y property 16 writes rotateY (prop:38.2.-1.*.93.-1.*.16, 0x559abb)',
+    target:
+      "    const rk = property === 15 ? 'rotateX' : property === 16 ? 'rotateY' : 'rotateZ';",
+    replacement:
+      "    const rk = property === 15 ? 'rotateX' : property === 16 ? 'rotateZ' : 'rotateZ';",
+  },
 ];

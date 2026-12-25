@@ -172,6 +172,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-gameexe-property-coverage.test.mjs',
   'tests/siglus-gameexe-remaining-143-coverage.test.mjs',
   'tests/siglus-sp-coverage-direct.test.mjs',
+  'tests/siglus-sp-coverage-child-d1.test.mjs',
   'tests/video-siglus-omv-playback.test.mjs',
   'tests/video-stream-and-wmv.test.mjs',
   'tests/audio-mixer-transport.test.mjs',
@@ -3299,8 +3300,8 @@ export const MUTATION_CATALOG = [
     area: 'object/core',
     description:
       'tr_rep property OOB reads push 0 (bound leaf 0x561710), not the 255 slot default',
-    target: 'return idx >= 0 && idx < trs.length ? (trs[idx] ?? 255) : 0;',
-    replacement: 'return idx >= 0 && idx < trs.length ? (trs[idx] ?? 255) : 255;',
+    target: 'return idx >= 0 && idx < limit ? (trs[idx] ?? 255) : 0;',
+    replacement: 'return idx >= 0 && idx < limit ? (trs[idx] ?? 255) : 255;',
   },
   {
     id: 'objcore.eval-mode0-expiry-boundary',
@@ -10595,8 +10596,9 @@ export const MUTATION_CATALOG = [
     area: 'stage-object-cmds-b2',
     description:
       'cmd:38.2.-1.*.93.-1.*.54.2 x_rep.resize sets the exact int32 count (JT[54] 0x5596ce -> rep leaf 0x55d9f0 op 2), not count+1',
-    target: '    offsets.length = Math.max(0, n(0) | 0);',
-    replacement: '    offsets.length = Math.max(0, (n(0) | 0) + 1);',
+    target: '    const length = Math.max(0, n(0) | 0);\n    offsets.length = length;',
+    replacement:
+      '    const length = Math.max(0, (n(0) | 0) + 1);\n    offsets.length = length;',
   },
   {
     id: 'sob2.childcount-sparse-zero',
@@ -11419,9 +11421,9 @@ export const MUTATION_CATALOG = [
     description:
       'cmd:65.1.2.-1.*.54.2 x_rep.resize addresses the x offset list (+0x9dc via 0x55d9f0); addressing y truncates the wrong list',
     target:
-      "    const axis = command === 54 ? 'x' : command === 63 ? 'y' : 'z';\n    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    offsets.length = Math.max(0, n(0) | 0);",
+      "    const axis = command === 54 ? 'x' : command === 63 ? 'y' : 'z';\n    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    const length = Math.max(0, n(0) | 0);\n    offsets.length = length;",
     replacement:
-      "    const axis = command === 54 ? 'y' : command === 63 ? 'y' : 'z';\n    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    offsets.length = Math.max(0, n(0) | 0);",
+      "    const axis = command === 54 ? 'y' : command === 63 ? 'y' : 'z';\n    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    const length = Math.max(0, n(0) | 0);\n    offsets.length = length;",
   },
   {
     id: 'exb2.capture170-stem-width',

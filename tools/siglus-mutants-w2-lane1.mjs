@@ -1222,8 +1222,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'x rep resize cmd:49.-1.*.2.-1.*.93.-1.*.54.2 cmd:37.2.-1.*.93.-1.*.54.2 cmd:65.-1.*.1.2.-1.*.93.-1.*.54.2 cmd:65.0.-1.*.2.-1.*.93.-1.*.54.2 must clamp a non-positive count to zero',
-    target: '    offsets.length = Math.max(0, n(0) | 0);',
-    replacement: '    offsets.length = Math.max(1, n(0) | 0);',
+    target: '    const length = Math.max(0, n(0) | 0);\n    offsets.length = length;',
+    replacement: '    const length = Math.max(1, n(0) | 0);\n    offsets.length = length;',
   },
   {
     id: 'w2l1s5.reset-button-61',
@@ -1250,9 +1250,9 @@ export const W2_LANE1_MUTANTS = [
     description:
       'y rep resize cmd:65.-1.*.1.2.-1.*.93.-1.*.63.2 cmd:65.0.-1.*.2.-1.*.93.-1.*.63.2 cmd:37.2.-1.*.93.-1.*.63.2 cmd:65.-1.*.2.2.-1.*.93.-1.*.63.2 cmd:65.-1.*.0.-1.*.2.-1.*.93.-1.*.63.2 cmd:49.-1.*.2.-1.*.93.-1.*.63.2 must resize the y position-offset vector',
     target:
-      "  if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {\n    const axis = command === 54 ? 'x' : command === 63 ? 'y' : 'z';\n    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    offsets.length = Math.max(0, n(0) | 0);",
+      "  if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {\n    const axis = command === 54 ? 'x' : command === 63 ? 'y' : 'z';\n    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    const length = Math.max(0, n(0) | 0);\n    offsets.length = length;",
     replacement:
-      "  if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {\n    const axis = command === 54 ? 'x' : command === 63 ? 'z' : 'z';\n    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    offsets.length = Math.max(0, n(0) | 0);",
+      "  if ((command === 54 || command === 63 || command === 110) && path[index + 3] === 2) {\n    const axis = command === 54 ? 'x' : command === 63 ? 'z' : 'z';\n    const offsets = ((object.positionOffsets ??= {})[axis] ??= []);\n    const length = Math.max(0, n(0) | 0);\n    offsets.length = length;",
   },
   {
     id: 'w2l1s5.yeve-from-x-64-0',
@@ -1729,8 +1729,8 @@ export const W2_LANE1_MUTANTS = [
     area: 'w2-lane1-obj-cmd',
     description:
       'nested x_rep resize cmd:65.0.-1.*.2.-1.*.93.-1.*.93.-1.*.54.2 must honor the requested offset count',
-    target: '    offsets.length = Math.max(0, n(0) | 0);',
-    replacement: '    offsets.length = Math.max(0, (n(0) | 0) - 1);',
+    target: '    const length = Math.max(0, n(0) | 0);\n    offsets.length = length;',
+    replacement: '    const length = Math.max(0, (n(0) | 0) - 1);\n    offsets.length = length;',
   },
   {
     id: 'w2l1s7.file-name-62-93',

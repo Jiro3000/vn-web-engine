@@ -303,8 +303,8 @@ export const W2_LANE3_MUTANTS = [
     area: 'w2-lane3-objprop-syscom-audio',
     description:
       'prop:38.2.-1.*.141.-1.* object.tr_rep bound allows index == length and expands the vector',
-    target: 'if (value !== undefined && idx >= 0 && idx < trs.length) {',
-    replacement: 'if (value !== undefined && idx >= 0 && idx <= trs.length) {',
+    target: 'if (value !== undefined && idx >= 0 && idx < limit) {',
+    replacement: 'if (value !== undefined && idx >= 0 && idx <= limit) {',
   },
   {
     id: 'w2l3s2.obj-mask-default-zero',

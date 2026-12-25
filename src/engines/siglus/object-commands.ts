@@ -766,6 +766,10 @@ export async function siglusObjectCommand(
     const size = siglusResizeCount(n(0), 0x5d1745d, 'object.tr_rep');
     while (trs.length < size) trs.push(255);
     trs.length = size;
+    // Native 141 (0x55d9f0) and 140 (0x55dea0) share the same 44-byte
+    // rep-slot vector at object+0xc10; record the resized count so
+    // tr_rep_eve slot operations (140.-1.*.*) gate on the same size.
+    (object.offsetEventCounts ??= {}).tr = size;
     // Native resize (0x561640) destroys truncated elements incl. their eve
     // structs, mirroring the tr_rep_eve resize (140) cleanup above.
     for (const key of object.intEvents?.keys() ?? [])
@@ -775,8 +779,10 @@ export async function siglusObjectCommand(
   if (command === 141 && path[index + 3] === 8) {
     // object.tr_rep.clear(start, end[, value]) (0x55d9f0)
     const trs = (object.trOffsets ??= []);
+    const count = object.offsetEventCounts?.tr;
+    const size = count !== undefined ? Math.min(trs.length, count) : trs.length;
     const start = Math.max(0, n(0) | 0);
-    const end = args.length >= 2 ? Math.min(trs.length - 1, n(1) | 0) : trs.length - 1;
+    const end = args.length >= 2 ? Math.min(size - 1, n(1) | 0) : size - 1;
     const fill = args.length >= 3 ? n(2) | 0 : 0;
     for (let i = start; i <= end; i++) trs[i] = fill;
     return 0;
