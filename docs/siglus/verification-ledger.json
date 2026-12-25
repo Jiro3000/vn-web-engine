@@ -1,6 +1,6 @@
 {
   "schema": "siglus-verification-ledger/v1",
-  "generatedAt": "2026-12-25T01:16:19.126Z",
+  "generatedAt": "2026-12-25T03:36:21.233Z",
   "binaries": {
     "angel-beats": {
       "id": "angel-beats",
@@ -1536,6 +1536,7 @@
         "tests/siglus-save-equivalence.test.mjs",
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-scene-runner.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb-assets-minigames.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
@@ -2348,6 +2349,7 @@
         "tests/siglus-sp-coverage-child-d1.test.mjs",
         "tests/siglus-sp-coverage-child-d23.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-sprb-assets-minigames.test.mjs",
         "tests/siglus-sprb.test.mjs",
@@ -2890,6 +2892,7 @@
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-summer-pockets-save-equivalence.test.mjs",
@@ -3641,6 +3644,7 @@
         "tests/siglus-sp-coverage-child-d1.test.mjs",
         "tests/siglus-sp-coverage-child-d23.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-sprb-assets-minigames.test.mjs",
         "tests/siglus-sprb.test.mjs",
@@ -3867,6 +3871,7 @@
         "tests/siglus-session-regressions.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb-assets-minigames.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
@@ -4141,6 +4146,7 @@
         "tests/siglus-sp-coverage-child-d1.test.mjs",
         "tests/siglus-sp-coverage-child-d23.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb-assets-minigames.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-ssr-phase3.test.mjs",
@@ -4990,6 +4996,7 @@
         "tests/siglus-sp-coverage-child-d1.test.mjs",
         "tests/siglus-sp-coverage-child-d23.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-sprb-assets-minigames.test.mjs",
         "tests/siglus-sprb.test.mjs",
@@ -5404,6 +5411,7 @@
         "tests/siglus-mwnd-flow.test.mjs",
         "tests/siglus-scene-runner.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb-assets-minigames.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs",
@@ -5640,6 +5648,7 @@
         "tests/siglus-scene-runner.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
         "tests/siglus-sp-coverage-child-d23.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs",
@@ -6329,6 +6338,7 @@
         "tests/siglus-sp-coverage-child-d1.test.mjs",
         "tests/siglus-sp-coverage-child-d23.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
         "tests/siglus-stage-object-cmds-untested-b1.test.mjs",
         "tests/siglus-stage-object-cmds-untested-b2.test.mjs",
@@ -6752,6 +6762,7 @@
         "tests/siglus-screen-effects.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs",
         "tests/siglus-stage-object-cmds-untested-b1.test.mjs",
@@ -7063,6 +7074,7 @@
         "tests/siglus-sp-coverage-child-d1.test.mjs",
         "tests/siglus-sp-coverage-child-d23.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb-assets-minigames.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
@@ -7594,6 +7606,7 @@
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-session-regressions.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-ssr-phase1.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
@@ -8330,6 +8343,7 @@
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-scene-runner.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-subsystems.test.mjs",
         "tests/siglus-system-commands.test.mjs",
@@ -8952,6 +8966,7 @@
         "tests/siglus-session-regressions.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-sprb-assets-minigames.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
@@ -9239,6 +9254,7 @@
         "tests/siglus-sp-coverage-child-d1.test.mjs",
         "tests/siglus-sp-coverage-child-d23.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-sprb-assets-minigames.test.mjs",
         "tests/siglus-sprb.test.mjs",
@@ -9527,6 +9543,7 @@
         "tests/siglus-sp-coverage-child-d1.test.mjs",
         "tests/siglus-sp-coverage-child-d23.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb-assets-minigames.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-ssr-all-scenes.test.mjs",
@@ -9878,6 +9895,7 @@
         "tests/siglus-sp-coverage-child-d1.test.mjs",
         "tests/siglus-sp-coverage-child-d23.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-sprb-assets-minigames.test.mjs",
         "tests/siglus-sprb.test.mjs",
@@ -10112,6 +10130,7 @@
         "tests/siglus-scene-runner.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-subsystems.test.mjs",
         "tests/siglus-summer-pockets-subsystems.test.mjs",
@@ -10364,6 +10383,7 @@
         "tests/siglus-sp-coverage-child-d1.test.mjs",
         "tests/siglus-sp-coverage-child-d23.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb-all-scenes.test.mjs",
         "tests/siglus-sprb-assets-minigames.test.mjs",
         "tests/siglus-sprb.test.mjs",
@@ -10593,6 +10613,7 @@
         "tests/siglus-save-restore-module.test.mjs",
         "tests/siglus-scene-runner.test.mjs",
         "tests/siglus-skip-auto-determinism.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb-assets-minigames.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
@@ -11972,6 +11993,7 @@
       "testLinks": [
         "tests/siglus-audio-lifecycle-equivalence.test.mjs",
         "tests/siglus-audio-roots-anchors-coverage.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
@@ -14963,6 +14985,7 @@
         "tests/siglus-contracts-global-script.test.mjs",
         "tests/siglus-interactions-syscom-audio.test.mjs",
         "tests/siglus-session-regressions.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-system-commands.test.mjs"
       ],
       "nativeEvidence": [
@@ -20567,6 +20590,7 @@
         "tests/siglus-audio-dispatch.test.mjs",
         "tests/siglus-contracts-audio.test.mjs",
         "tests/siglus-interactions-w2-lane3.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -22659,7 +22683,8 @@
       "testLinks": [
         "tests/siglus-high-call-batch3.test.mjs",
         "tests/siglus-interactions-vm-router.test.mjs",
-        "tests/siglus-interactions-w2-lane4.test.mjs"
+        "tests/siglus-interactions-w2-lane4.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -39526,6 +39551,7 @@
         "tests/siglus-contracts-syscom-saves.test.mjs",
         "tests/siglus-input-flow-syscom-wave4.test.mjs",
         "tests/siglus-interactions-w2-lane3.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-syscom-commands.test.mjs",
         "tests/siglus-audit-invariants.test.mjs"
@@ -54831,7 +54857,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-sp-coverage-direct.test.mjs"
+        "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -65058,6 +65085,7 @@
         "tests/siglus-anemoi-parity-2.test.mjs",
         "tests/siglus-audio-dispatch.test.mjs",
         "tests/siglus-interactions-w2-lane3.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-summer-pockets-save-equivalence.test.mjs"
@@ -99423,6 +99451,7 @@
         "tests/siglus-audit-invariants.test.mjs",
         "tests/siglus-interactions-w2-lane2.test.mjs",
         "tests/siglus-interactions-w2-lane4.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs"
       ],
       "nativeEvidence": [
@@ -133639,7 +133668,8 @@
       ],
       "testLinks": [
         "tests/siglus-interactions-mwnd.test.mjs",
-        "tests/siglus-mwnd-and-core-untested-coverage.test.mjs"
+        "tests/siglus-mwnd-and-core-untested-coverage.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -171361,6 +171391,7 @@
       ],
       "testLinks": [
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-summer-pockets-subsystems.test.mjs"
       ],
@@ -187147,6 +187178,7 @@
       ],
       "testLinks": [
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb.test.mjs"
       ],
       "nativeEvidence": [
@@ -190917,6 +190949,7 @@
       "testLinks": [
         "tests/siglus-interactions-vm-router.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-summer-pockets-subsystems.test.mjs"
       ],
@@ -190992,6 +191025,7 @@
       ],
       "testLinks": [
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sprb.test.mjs",
         "tests/siglus-summer-pockets-subsystems.test.mjs"
       ],
@@ -195193,7 +195227,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-sp-coverage-direct.test.mjs"
+        "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -197650,6 +197685,7 @@
       "testLinks": [
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sunnyside.test.mjs"
       ],
       "nativeEvidence": [
@@ -198378,6 +198414,7 @@
       "testLinks": [
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-sunnyside.test.mjs"
       ],
       "nativeEvidence": [
@@ -198611,7 +198648,8 @@
         "src/engines/siglus/vm.ts"
       ],
       "testLinks": [
-        "tests/siglus-sp-coverage-direct.test.mjs"
+        "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs"
       ],
       "nativeEvidence": [
         {
@@ -282024,6 +282062,7 @@
         "tests/siglus-mwnd-commands.test.mjs",
         "tests/siglus-screen-effects.test.mjs",
         "tests/siglus-sp-coverage-direct.test.mjs",
+        "tests/siglus-sp-regression-mutants.test.mjs",
         "tests/siglus-stateful-interactions.test.mjs",
         "tests/siglus-summer-pockets-save-equivalence.test.mjs",
         "tests/siglus-webgl-live-stage-effects.test.mjs",

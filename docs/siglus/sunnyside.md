@@ -97,6 +97,26 @@ OWP filename for each requested track against the installation. Direct entry int
 `__sys_record` asks for 17 absent graphics. Its configured button
 `WAKU.000.BTN.012` has type `none` and no file.
 
+## Verified coverage
+
+| Area | Verified coverage |
+| --- | --- |
+| Assets | 2,181/2,181 `.g00` files decoded; 73/73 `.omv`, 1/1 `.wmv`, 19/19 `.ovk`, 50/50 `.owp`, 5/5 `.gan`, `dat/mode.cgm` (545 entries) and `dat/tcdata.tcr` (7 curves) validated with zero decoder failures. The Gameexe BGM table has 68 rows with 51 shipped files; all tracks requested by the 16 stories and epilogue ship, and the 17 absent rows are unreferenced aliases. The 23 bounded missing graphics are the 17 absent trophy/record graphics in `__sys_record` and 6 placeholder slots in `__sys_extra_mode_select`; all live story and menu references resolve. |
+| Scenes | 116/116 pack scenes, 1,006,669 instructions, 759 command paths, 1,005,000 stack-reached instructions and 333 Gameexe schemas, with 17 chapters (16 stories plus epilogue). The full story run covers all 7,124 page waits through the staff roll and return to title; the corpus sweep covers all 42 story runs (5 alternate branches) and 654,905 commands with zero runtime errors, NaNs, unhandled commands/properties, unknown display calls or WebGL2 violations. No standalone minigame system scenes ship in this release; chapter 08 (`08.卓球道、その始まり＜加納天善＞`) is a story chapter, and every scene is a story, epilogue, menu or system scene covered by the sweep and mounted tests. |
+| Save equivalence | Mounted save/reload convergence across chapters 01..17 (16 story checkpoints plus the epilogue boundary), `app_name_window` `-2`/`-1`/custom WAKU swaps, slot 512 isolation, front and back message object pages and legacy-load clearing, story 11 page 164→176 movie-seek checkpoint, and `__sys_saveload` EXCALL command-boundary round-trip; all produce zero save-round-trip diffs. Synthetic tests additionally cover active-voice triples, continuation pauses, EXCALL real-time counters and mid-reveal clock freezing. |
+| Mutation | The complete catalog of 3,126 mutants is killed: 3,126/3,126 (100%, 0 surviving, 0 equivalent, 0 invalid, 0 timed_out), including 320 P11 mutants for Summer Pockets save/restore, nested child objects, subsystems, ledger coverage and SPRB/Sunnyside regressions. Published in `docs/siglus/mutation-report.json`. |
+| Ledger and native evidence | 2,314 entries, `Stale=0`; all 2,208 actionable entries carry 100% unit, interaction, mutation and native-verification coverage, and all 2,314 entries are statically verified and unit tested. |
+
+```sh
+npm run build
+SIGLUS_SUNNYSIDE_FULL=1 node --test tests/siglus-sunnyside.test.mjs
+node --test tests/siglus-sprb.test.mjs tests/siglus-sunnyside.test.mjs tests/siglus-sprb-all-scenes.test.mjs tests/siglus-sprb-assets-minigames.test.mjs tests/siglus-summer-pockets-save-equivalence.test.mjs tests/siglus-nested-child-objects-parity.test.mjs tests/siglus-summer-pockets-subsystems.test.mjs tests/siglus-sp-coverage-direct.test.mjs tests/siglus-sp-coverage-child-d1.test.mjs tests/siglus-sp-coverage-child-d23.test.mjs tests/siglus-sp-regression-mutants.test.mjs tests/tooling-siglus-inventory.test.mjs
+node tools/siglus-contract-audit.mjs --strict
+node tools/siglus-inventory/ledger.mjs build
+node tools/siglus-inventory/ledger.mjs check --strict-stale
+node tools/siglus-mutate.mjs --force
+```
+
 ## Browser verification
 
 Build the site first. Run these checks separately so the browser has the

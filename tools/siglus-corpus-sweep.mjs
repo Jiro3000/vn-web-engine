@@ -1207,6 +1207,16 @@ export async function runCorpusSceneUnit(
     }
     return 0;
   };
+  const origMwndCommand = player.mwndCommand?.bind(player);
+  player.mwndCommand = async (command) => {
+    // Global 19 delegates to the active MWND op5 selection handler
+    // (0x55173c -> 0x554ae1 -> siglusRunSelbtn); intercept it with the same
+    // synthetic picker as roots 76/77 instead of awaiting real user input.
+    if (command?.path?.length === 1 && command.path[0] === 19) {
+      return player.runSelbtn(command, false);
+    }
+    return origMwndCommand?.(command);
+  };
   const takeWebGlSnapshot = (label) => {
     if (!webglSnapshots) return;
     const snap = evaluateWebGlSnapshot(player, {

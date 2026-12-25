@@ -16,7 +16,7 @@
  *   node tools/siglus-mutate.mjs [--ids id1,id2] [--force] [--timeout-ms 20000]
  */
 
-import {spawnSync} from 'node:child_process';
+import {fork, spawnSync} from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -130,6 +130,7 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-backlog-quickload-equivalence.test.mjs',
   'tests/siglus-skip-auto-determinism.test.mjs',
   'tests/siglus-screen-effects.test.mjs',
+  'tests/siglus-weather-stage-wave4.test.mjs',
   'tests/siglus-effects-mask-frameaction-coverage.test.mjs',
   'tests/siglus-audio-roots-anchors-coverage.test.mjs',
   'tests/siglus-cur-call-coverage-batch1.test.mjs',
@@ -190,6 +191,27 @@ export const FAST_SIGLUS_TESTS = [
   'tests/siglus-interactions-w2-lane3.test.mjs',
   'tests/siglus-interactions-w2-lane4.test.mjs',
 ];
+
+/**
+ * Mounted corpus suites that dominate a full-suite run on slow external
+ * volumes. Targeted mutation runs try the prior killer / P11 test first,
+ * then this synthetic subset, and finally the full active suite, so the
+ * classification is always identical to running every active test.
+ */
+const SLOW_MOUNTED_TESTS = new Set([
+  'tests/siglus-tsukikana-ginharu-save-equivalence.test.mjs',
+  'tests/siglus-fortune-angelbeats-save-equivalence.test.mjs',
+  'tests/siglus-anemoi-save-equivalence.test.mjs',
+  'tests/siglus-angel-beats-all-scenes.test.mjs',
+  'tests/siglus-corpus-webgl2-replay.test.mjs',
+  'tests/siglus-rikka-fortune-all-scenes.test.mjs',
+  'tests/siglus-tsukikana-all-scenes.test.mjs',
+  'tests/siglus-ginharu-all-scenes.test.mjs',
+  'tests/siglus-hoshiori-save-equivalence.test.mjs',
+  'tests/siglus-hoshiori-pe-all-scenes.test.mjs',
+  'tests/siglus-anemoi-assets-minigames-regression.test.mjs',
+  'tests/siglus-ssr-all-scenes.test.mjs',
+]);
 
 /**
  * Curated catalog of high-leverage semantic mutations across SiglusEngine runtime & formats.
@@ -2894,11 +2916,11 @@ export const MUTATION_CATALOG = [
   },
   {
     id: 'display-stage.weather-mode-zero',
-    file: 'src/engines/siglus/display-stage.ts',
+    file: 'src/engines/siglus/weather.ts',
     area: 'display/stage',
-    description: 'Weather objects with mode 0 must mount no weather layer',
-    target: '  if (!weather || weather.mode === 0) return undefined;',
-    replacement: '  if (!weather || weather.mode === 999) return undefined;',
+    description: 'Weather objects with mode 0 must mount no weather layer (renderWeather mode gate)',
+    target: '    (weather.mode !== 1 && weather.mode !== 2) ||',
+    replacement: '    false ||',
   },
   {
     id: 'display-stage.gan-object-zero-duration',
@@ -5707,8 +5729,8 @@ export const MUTATION_CATALOG = [
     file: 'src/engines/siglus/object-event-commands.ts',
     area: 'high-call-batch1',
     description: 'cmd:65.-1.*.1.2.-1.*.93.-1.*.67.0 scale_x_eve base must read scale[0] (+0x53c)',
-    target: 'if (command === 67) return (object.scale ?? [1000, 1000])[0];',
-    replacement: 'if (command === 67) return (object.scale ?? [1000, 1000])[1];',
+    target: '() => (scale ? previousScale[axisIdx] : object[axis])',
+    replacement: '() => (scale ? previousScale[axisIdx === 0 ? 1 : 0] : object[axis])',
   },
   {
     id: 'hc1.scalex67-set-preserve',
@@ -5716,8 +5738,9 @@ export const MUTATION_CATALOG = [
     area: 'high-call-batch1',
     description:
       'cmd:65.-1.*.1.2.-1.*.93.-1.*.67.0 scale_x_eve set must preserve scale[1]',
-    target: 'else if (command === 67) object.scale = [v, (object.scale ?? [1000, 1000])[1]];',
-    replacement: 'else if (command === 67) object.scale = [v, v];',
+    target:
+      'object.scale = axisIdx === 0 ? [target, previousScale[1]] : [previousScale[0], target];',
+    replacement: 'object.scale = axisIdx === 0 ? [target, target] : [previousScale[0], target];',
   },
   {
     id: 'hc1.prop3-field',
@@ -7993,11 +8016,12 @@ export const MUTATION_CATALOG = [
   },
   {
     id: "p6live.dirty-loop-double-schedule",
-    file: "src/engines/siglus/display-webgl-dom-skip.ts",
+    file: "src/engines/siglus/clock.ts",
     area: "webgl-p6-dirty-loop",
     description: "The frame loop must not schedule a second tick while one is already pending",
-    target: "  if (state.webglFrameHandle !== undefined || state.webglDisposed) return;",
-    replacement: "  if (state.webglDisposed) return;",
+    target:
+      "    if (this.disposed || this.rafHandle !== undefined || !this.hasRunnableSubscriber()) return;",
+    replacement: "    if (this.disposed || !this.hasRunnableSubscriber()) return;",
   },
   {
     id: "p6live.dirty-present-starts-loop",
@@ -15161,7 +15185,9 @@ function prepareIsolatedWorkspace() {
   fs.symlinkSync(path.join(REPO_ROOT, 'node_modules'), path.join(workDir, 'node_modules'));
   fs.symlinkSync(path.join(REPO_ROOT, 'package.json'), path.join(workDir, 'package.json'));
   fs.symlinkSync(path.join(REPO_ROOT, 'src'), path.join(workDir, 'src'));
-  fs.symlinkSync(path.join(REPO_ROOT, 'tools'), path.join(workDir, 'tools'));
+  // Copy tools/ because the catalog mutates tools/siglus-corpus-sweep.mjs;
+  // a symlink would write through to the real checkout and race workers.
+  copyDirRecursive(path.join(REPO_ROOT, 'tools'), path.join(workDir, 'tools'));
   return workDir;
 }
 
@@ -15254,7 +15280,121 @@ export function runSingleMutant(mutant, workDir, {timeoutMs = 20000, testFiles =
   }
 }
 
-export function runMutationSuite({ids = null, force = false, timeoutMs = 60000, testFiles = null} = {}) {
+const P11_PREFIX_TESTS = {
+  p11s: ['tests/siglus-summer-pockets-save-equivalence.test.mjs'],
+  p11c: ['tests/siglus-nested-child-objects-parity.test.mjs'],
+  p11x: ['tests/siglus-summer-pockets-subsystems.test.mjs'],
+  p11d: ['tests/siglus-sp-coverage-direct.test.mjs'],
+  p11e: ['tests/siglus-sp-coverage-child-d1.test.mjs'],
+  p11f: ['tests/siglus-sp-coverage-child-d23.test.mjs'],
+  p11g: ['tests/siglus-sp-regression-mutants.test.mjs'],
+};
+
+function extractKillerTestTitle(killedBy) {
+  return (killedBy ?? '')
+    .replace(/^✖ /, '')
+    .replace(/ \([0-9.]+ms\)$/, '')
+    .trim();
+}
+
+function computeCandidateStages(mutant, activeTests, priorById, fileContents) {
+  const stages = [];
+  const addStage = (files) => {
+    const filtered = files.filter((f) => activeTests.includes(f));
+    if (!filtered.length) return;
+    const key = filtered.join('\0');
+    if (stages.some((s) => s.join('\0') === key)) return;
+    stages.push(filtered);
+  };
+
+  // Stage 1: the test that killed this mutant in the prior published report,
+  // or the dedicated P11 suite for a new P11 mutant.
+  const prev = priorById.get(mutant.id);
+  if (prev?.killedBy) {
+    const title = extractKillerTestTitle(prev.killedBy);
+    let hits = activeTests.filter((f) => fileContents.get(f)?.includes(title));
+    if (!hits.length && title.length > 35) {
+      hits = activeTests.filter((f) => fileContents.get(f)?.includes(title.slice(0, 35)));
+    }
+    addStage(hits);
+  }
+  const prefix = String(mutant.id).split('.')[0];
+  if (P11_PREFIX_TESTS[prefix]) addStage(P11_PREFIX_TESTS[prefix]);
+
+  // Stage 2: synthetic/fast subset (mounted corpus suites excluded).
+  addStage(activeTests.filter((f) => !SLOW_MOUNTED_TESTS.has(f)));
+  // Stage 3: the complete active suite, guaranteeing an identical verdict.
+  addStage(activeTests);
+  return stages;
+}
+
+function runMutantStages(mutant, workDir, stages, timeoutMs) {
+  let totalMs = 0;
+  let finalResult = null;
+  for (let i = 0; i < stages.length; i++) {
+    const res = runSingleMutant(mutant, workDir, {timeoutMs, testFiles: stages[i]});
+    totalMs += res.durationMs ?? 0;
+    if (res.status === 'invalid') return res;
+    if (res.status === 'timed_out' && i === stages.length - 1) return res;
+    finalResult = res;
+    if (res.status === 'killed') {
+      return {...res, durationMs: totalMs};
+    }
+  }
+  return {...finalResult, durationMs: totalMs};
+}
+
+function runMutationWorker() {
+  const workDir = prepareIsolatedWorkspace();
+  let activeTests = FAST_SIGLUS_TESTS;
+  let timeoutMs = 60000;
+  process.on('message', (msg) => {
+    if (msg?.type === 'init') {
+      activeTests = msg.activeTests;
+      timeoutMs = msg.timeoutMs;
+      process.send({type: 'ready'});
+      return;
+    }
+    if (msg?.type === 'exit') {
+      fs.rmSync(workDir, {recursive: true, force: true});
+      process.exit(0);
+      return;
+    }
+    if (msg?.type === 'task') {
+      try {
+        const stages = msg.stages.map((files) => files.filter((f) => activeTests.includes(f)));
+        const res = runMutantStages(msg.mutant, workDir, stages, timeoutMs);
+        process.send({type: 'result', cacheKey: msg.cacheKey, res});
+      } catch (err) {
+        process.send({
+          type: 'result',
+          cacheKey: msg.cacheKey,
+          res: {
+            id: msg.mutant.id,
+            status: 'invalid',
+            reason: `Worker error: ${err?.stack ?? err}`,
+          },
+        });
+      }
+    }
+  });
+  process.on('disconnect', () => {
+    fs.rmSync(workDir, {recursive: true, force: true});
+    process.exit(0);
+  });
+}
+
+function persistCheckpoint(checkpoint) {
+  try {
+    fs.mkdirSync(path.dirname(CHECKPOINT_PATH), {recursive: true});
+    fs.writeFileSync(CHECKPOINT_PATH, JSON.stringify(checkpoint, null, 2) + '\n');
+  } catch {
+    // Checkpoint is a resumable cache only; its directory may live on
+    // an unmounted evidence volume (broken targetgame symlink).
+  }
+}
+
+export async function runMutationSuite({ids = null, force = false, timeoutMs = 120000, testFiles = null} = {}) {
   const activeTests = testFiles && testFiles.length ? testFiles : FAST_SIGLUS_TESTS;
   // Compute suite + source fingerprint for resumable caching
   const testFingerprint = sha256(
@@ -15273,13 +15413,25 @@ export function runMutationSuite({ids = null, force = false, timeoutMs = 60000, 
   }
 
   const selected = ids ? MUTATION_CATALOG.filter((m) => ids.includes(m.id)) : MUTATION_CATALOG;
-  const workDir = prepareIsolatedWorkspace();
-  const results = [];
+  let priorById = new Map();
+  if (fs.existsSync(REPORT_OUT_PATH)) {
+    try {
+      const prior = JSON.parse(fs.readFileSync(REPORT_OUT_PATH, 'utf8'));
+      priorById = new Map((prior.results ?? []).map((x) => [x.id, x]));
+    } catch {
+      // Ignore a malformed prior report; full-suite fallback still runs.
+    }
+  }
+  const fileContents = new Map(
+    activeTests.map((f) => [f, fs.readFileSync(path.join(REPO_ROOT, f), 'utf8')]),
+  );
+  const baselineDir = prepareIsolatedWorkspace();
+  const resultsById = new Map();
 
   try {
     // Baseline sanity check: unmutated isolated workspace MUST pass 100% of active tests!
     const base = spawnSync(process.execPath, ['--test', ...activeTests], {
-      cwd: workDir,
+      cwd: baselineDir,
       encoding: 'utf8',
       timeout: timeoutMs * 2,
       maxBuffer: 16 * 1024 * 1024,
@@ -15290,43 +15442,131 @@ export function runMutationSuite({ids = null, force = false, timeoutMs = 60000, 
         `Unmutated baseline test suite failed in isolated workspace:\n${base.stdout}\n${base.stderr}`,
       );
     }
+  } finally {
+    fs.rmSync(baselineDir, {recursive: true, force: true});
+  }
 
-    for (const m of selected) {
-      const srcHash = sha256(fs.readFileSync(path.join(REPO_ROOT, m.file)));
-      const cacheKey = `${m.id}:${srcHash}:${sha256(m.target + '->' + m.replacement)}`;
-      let res = checkpoint.results[cacheKey];
-      if (res) {
-        console.log(`  [cached] ${m.id.padEnd(38)} -> ${res.status}`);
-      } else {
-        res = runSingleMutant(m, workDir, {timeoutMs, testFiles: activeTests});
-        checkpoint.results[cacheKey] = res;
-        try {
-          fs.mkdirSync(path.dirname(CHECKPOINT_PATH), {recursive: true});
-          fs.writeFileSync(CHECKPOINT_PATH, JSON.stringify(checkpoint, null, 2) + '\n');
-        } catch {
-          // Checkpoint is a resumable cache only; its directory may live on
-          // an unmounted evidence volume (broken targetgame symlink).
-        }
-        console.log(
-          `  [${res.status.padEnd(9)}] ${m.id.padEnd(38)} (${res.durationMs ?? 0}ms)` +
-            (res.killedBy
-              ? ` ${res.killedBy.slice(0, 70)}`
-              : res.reason
-                ? ` ${res.reason.slice(0, 70)}`
-                : ''),
-        );
-      }
-      results.push({
-        id: m.id,
-        file: m.file,
-        area: m.area,
-        description: m.description,
-        ...res,
+  const pending = [];
+  for (const m of selected) {
+    const srcHash = sha256(fs.readFileSync(path.join(REPO_ROOT, m.file)));
+    const cacheKey = `${m.id}:${srcHash}:${sha256(m.target + '->' + m.replacement)}`;
+    const cached = checkpoint.results[cacheKey];
+    if (cached) {
+      console.log(`  [cached] ${m.id.padEnd(38)} -> ${cached.status}`);
+      resultsById.set(m.id, cached);
+    } else {
+      pending.push({
+        mutant: m,
+        cacheKey,
+        stages: computeCandidateStages(m, activeTests, priorById, fileContents),
       });
     }
-  } finally {
-    fs.rmSync(workDir, {recursive: true, force: true});
   }
+
+  if (pending.length) {
+    const concurrency = Math.max(
+      1,
+      Math.min(
+        Number(process.env.SIGLUS_MUTATE_CONCURRENCY) ||
+          Math.min(4, Math.max(1, os.availableParallelism() - 1)),
+        pending.length,
+      ),
+    );
+    const workers = [];
+    const readyPromises = [];
+    const pendingByKey = new Map(pending.map((p) => [p.cacheKey, p]));
+    for (let i = 0; i < concurrency; i++) {
+      const child = fork(import.meta.filename, ['--worker'], {
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+      });
+      const ready = new Promise((resolve, reject) => {
+        const onReady = (msg) => {
+          if (msg?.type === 'ready') {
+            child.off('message', onReady);
+            resolve();
+          }
+        };
+        child.on('message', onReady);
+        child.once('exit', (code) => reject(new Error(`Mutation worker exited early (${code})`)));
+      });
+      child.send({type: 'init', activeTests, timeoutMs});
+      workers.push(child);
+      readyPromises.push(ready);
+    }
+    try {
+      await Promise.all(readyPromises);
+      let nextTask = 0;
+      let completed = 0;
+      await new Promise((resolve, reject) => {
+        const giveWork = (child) => {
+          if (nextTask >= pending.length) return;
+          const task = pending[nextTask++];
+          child.send({type: 'task', ...task});
+        };
+        const onMessage = (child) => (msg) => {
+          if (msg?.type !== 'result') return;
+          const res = msg.res;
+          checkpoint.results[msg.cacheKey] = res;
+          persistCheckpoint(checkpoint);
+          const m = pendingByKey.get(msg.cacheKey).mutant;
+          resultsById.set(m.id, res);
+          completed++;
+          console.log(
+            `  [${res.status.padEnd(9)}] ${m.id.padEnd(38)} (${res.durationMs ?? 0}ms)` +
+              (res.killedBy
+                ? ` ${res.killedBy.slice(0, 70)}`
+                : res.reason
+                  ? ` ${res.reason.slice(0, 70)}`
+                  : ''),
+          );
+          if (completed === pending.length) {
+            resolve();
+            return;
+          }
+          giveWork(child);
+        };
+        const onExit = (child) => (code) => {
+          if (completed < pending.length) {
+            reject(new Error(`Mutation worker exited unexpectedly (${code})`));
+          }
+        };
+        for (const child of workers) {
+          child.on('message', onMessage(child));
+          child.on('exit', onExit(child));
+          giveWork(child);
+        }
+      });
+    } finally {
+      for (const child of workers) {
+        try {
+          child.send({type: 'exit'});
+        } catch {
+          // Already gone.
+        }
+      }
+      await Promise.all(
+        workers.map(
+          (child) =>
+            new Promise((resolve) => {
+              if (child.exitCode !== null) return resolve();
+              child.once('exit', resolve);
+              setTimeout(() => {
+                child.kill();
+                resolve();
+              }, 5000).unref();
+            }),
+        ),
+      );
+    }
+  }
+
+  const results = selected.map((m) => ({
+    id: m.id,
+    file: m.file,
+    area: m.area,
+    description: m.description,
+    ...resultsById.get(m.id),
+  }));
 
   const counts = {
     total: results.length,
@@ -15355,10 +15595,12 @@ export function runMutationSuite({ids = null, force = false, timeoutMs = 60000, 
   return report;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv.includes('--worker')) {
+  runMutationWorker();
+} else if (import.meta.url === `file://${process.argv[1]}`) {
   let ids = null;
   let force = false;
-  let timeoutMs = 60000;
+  let timeoutMs = 120000;
   let testFiles = null;
   for (let i = 2; i < process.argv.length; i++) {
     const a = process.argv[i];
@@ -15375,5 +15617,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         .map((s) => s.trim())
         .filter(Boolean);
   }
-  runMutationSuite({ids, force, timeoutMs, testFiles});
+  await runMutationSuite({ids, force, timeoutMs, testFiles});
 }

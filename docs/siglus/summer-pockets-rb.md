@@ -143,6 +143,26 @@ the only unshipped Gameexe BGM row is `bgm97` (unreferenced, with shipped
 `bgm97b.owp`). The full `--assets` sweep decodes every one of the 7,464 G00
 files without a `--g00-limit` and reports zero decoder failures.
 
+## Verified coverage
+
+| Area | Verified coverage |
+| --- | --- |
+| Assets | 7,464/7,464 `.g00` files decoded; 91/91 `.omv` (87 mode 1, 4 mode 2), 2/2 `.wmv`, 11/11 `.dbs`, 413/413 `.ovk` (42,524 entries), 68/68 `.owp`, 6/6 `.gan`, `dat/mode.cgm` (304 entries) and `dat/tcdata.tcr` (7 curves) validated with zero decoder failures. The Gameexe BGM table has 74 rows with 73 shipped files; the sole absent row `bgm97` is unreferenced by any scene and its shipped variant `bgm97b.owp` is present. |
+| Scenes | 517/517 pack scenes (419 story, 97 system, `_start`), 5,258,997 instructions, 917 command paths and 5,241,598 stack-reached instructions. All 11 `00_シナリオフロー` entry points, all 36 `99_マップ選択` entry indices across two flag sets and two choice picks, 22 representative route-prefix scenes, all 98 underscore/system scenes, and 1,470 targeted entry runs over all 517 scenes complete with zero unhandled commands/properties, NaN geometry, WebGL2 violations or EXCALL leaks. |
+| Minigames and systems | Every shipped Table Tennis scene/entry (singles, partner select, free match, tournament/rally, legacy `_mng_table_tennis`, `rb90_卓球シナリオ`, `90_卓球シナリオ`) and all 10 Table Tennis feature/export scenes; all 14 Shimamon/Shimaking entry/pick flows plus capture, feed, deck, battle, library, ranking, user-data and export probes; all 7 `sfight_*.dbs` tables over every row and column; all 36 island map entries, both day-change scenes, shopping, record menus, extras, CG table and capture branches. |
+| Save equivalence | Mounted save/reload parity across 9 SPRB route checkpoints, 10 `80_神社` object-churn scenes, the `90_卓球シナリオ` active-voice triple across `koe_stop`, and 9 menu/island/minigame/EXCALL command-boundary round-trips; synthetic save-restore tests cover active voices, no-save slot 512, WAKU swaps, front/back message object pages, continuation pauses and EXCALL clocks. |
+| Mutation | The complete catalog of 3,126 mutants is killed: 3,126/3,126 (100%, 0 surviving, 0 equivalent, 0 invalid, 0 timed_out), including 320 P11 mutants for Summer Pockets save/restore, nested child objects, subsystems, ledger coverage and SPRB/Sunnyside regressions. Published in `docs/siglus/mutation-report.json`. |
+| Ledger and native evidence | 2,314 entries, `Stale=0`; all 2,208 actionable entries carry 100% unit, interaction, mutation and native-verification coverage, and all 2,314 entries are statically verified and unit tested. |
+
+```sh
+npm run build
+node --test tests/siglus-sprb.test.mjs tests/siglus-sunnyside.test.mjs tests/siglus-sprb-all-scenes.test.mjs tests/siglus-sprb-assets-minigames.test.mjs tests/siglus-summer-pockets-save-equivalence.test.mjs tests/siglus-nested-child-objects-parity.test.mjs tests/siglus-summer-pockets-subsystems.test.mjs tests/siglus-sp-coverage-direct.test.mjs tests/siglus-sp-coverage-child-d1.test.mjs tests/siglus-sp-coverage-child-d23.test.mjs tests/siglus-sp-regression-mutants.test.mjs tests/tooling-siglus-inventory.test.mjs
+node tools/siglus-contract-audit.mjs --strict
+node tools/siglus-inventory/ledger.mjs build
+node tools/siglus-inventory/ledger.mjs check --strict-stale
+node tools/siglus-mutate.mjs --force
+```
+
 ## Browser verification
 
 Build the site first and run browser checks sequentially with a disposable

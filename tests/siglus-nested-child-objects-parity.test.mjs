@@ -275,6 +275,34 @@ test('nested childSortType: frame clock and WebGL hybrid partition agree at dept
   );
 });
 
+test('nested childSortType: hybrid barrier sequence arm keeps a trailing lower-order sibling in DOM', () => {
+  const leaf = makeObj({name: 'domLeaf', order: 5});
+  const mid = makeObj({name: 'mid', order: 0, children: new Map([[1, leaf]])});
+  const root = makeObj({name: 'root', order: 0, children: new Map([[1, mid]])});
+  const sibling = makeObj({name: 'sibling', order: 4});
+  const partition = partitionSiglusHybridZOrder(
+    [sibling, root],
+    (object) => object.name !== 'domLeaf',
+  );
+  assert.deepEqual(
+    partition.ordered.map((object) => object.name),
+    ['root', 'mid', 'domLeaf', 'sibling'],
+    'depth-first flattening places the order-4 sibling after the order-5 DOM leaf',
+  );
+  assert.deepEqual([...partition.barrier], [5, 0]);
+  assert.equal(partition.barrierIndex, 2);
+  assert.deepEqual(
+    partition.glBelowBarrier.map((object) => object.name),
+    ['root', 'mid'],
+    'only sprites before the barrier index and below its tuple stay GL',
+  );
+  assert.deepEqual(
+    partition.glAtOrAboveBarrier.map((object) => object.name),
+    ['sibling'],
+    'a lower-tuple sibling after the barrier sequence position falls back to DOM',
+  );
+});
+
 test('hit-test: depth 3 transparency==0, hidden disp==0 and click_disable gate picking', () => {
   const makeButton = (name, x, y, overrides = {}) =>
     makeObj({name, x, y, button: {id: 7, group: 0}, ...overrides});

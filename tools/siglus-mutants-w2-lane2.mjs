@@ -543,9 +543,9 @@ export const W2_LANE2_MUTANTS = [
     description:
       'gameexe:MSGBK.ACTIVE_MOJI_COLOR resolves the hovered history row active text color',
     target:
-      "  const activeTextColor = resolveColor(num('MSGBK.ACTIVE_MOJI_COLOR', 7)) ?? textColor;",
+      "  const effectiveActiveTextColor =\n    resolveColor(num('MSGBK.ACTIVE_MOJI_COLOR', 7)) ?? effectiveTextColor;",
     replacement:
-      "  const activeTextColor = resolveColor(num('MSGBK.MOJI_COLOR', mwndMojiColor)) ?? textColor;",
+      "  const effectiveActiveTextColor =\n    resolveColor(num('MSGBK.MOJI_COLOR', mwndMojiColor)) ?? effectiveTextColor;",
   },
   {
     id: 'w2l2s3.msgbk-active-moji-fuchi-color',
