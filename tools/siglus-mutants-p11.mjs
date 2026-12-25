@@ -1657,4 +1657,1492 @@ export const P11_MUTANTS = [
     target: '        object.center = property === 6 ? [next, cur[1]] : [cur[0], next];',
     replacement: '        object.center = property === 6 ? [next, cur[1]] : [next, cur[0]];',
   },
+  // Phase 11 slice 09: mutation-harden the Sunnyside / SPRB bring-up branches.
+  {
+    id: 'p11g.vm-sel-block-exec',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'vm/opcodes',
+    description:
+      'CD_SEL_BLOCK_START/END (0x33/0x34 at 0x67f175) execute as 0-operand no-ops; throwing breaks SPRB/Sunnyside bytecode',
+    target:
+      '          case 51:\n          case 52:\n            // Native 1.1.141.3 0x67f175 (`cmp eax, 0x32; ja 0x67f5b1`):\n            // CD_SEL_BLOCK_START (0x33) and CD_SEL_BLOCK_END (0x34) are 0-operand marker no-ops.\n            break;',
+    replacement:
+      "          case 51:\n          case 52:\n            // Native 1.1.141.3 0x67f175 (`cmp eax, 0x32; ja 0x67f5b1`):\n            // CD_SEL_BLOCK_START (0x33) and CD_SEL_BLOCK_END (0x34) are 0-operand marker no-ops.\n            throw new Error('CD_SEL_BLOCK marker');",
+  },
+  {
+    id: 'p11g.vm-sel-block-prefetch',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'vm/opcodes',
+    description:
+      'The next-line prefetch scan treats both 51/52 as no-ops (0x67f175 cmp eax,0x32); dropping 52 makes the lookahead stop before following assets',
+    target:
+      '          case 51:\n          case 52:\n            // Native 1.1.141.3 0x67f175 (`cmp eax, 0x32; ja next`): 0x33\n            // (CD_SEL_BLOCK_START) and 0x34 (CD_SEL_BLOCK_END) are 0-operand no-ops.\n            break;',
+    replacement:
+      '          case 51:\n            // Native 1.1.141.3 0x67f175 (`cmp eax, 0x32; ja next`): 0x33\n            // (CD_SEL_BLOCK_START) and 0x34 (CD_SEL_BLOCK_END) are 0-operand no-ops.\n            break;',
+  },
+  {
+    id: 'p11g.vm-literal-root37-30',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'vm/prefetch',
+    description:
+      'Prefetch resolves the back stage message object path root 37.3.-1.*.30 at index 5 (0x37 root accepted alongside 38)',
+    target:
+      '    ((path[4] === 30 && (root === 37 || root === 38)) || (path[4] === 53 && root === 38))',
+    replacement: '    ((path[4] === 30 && root === 38) || (path[4] === 53 && root === 38))',
+  },
+  {
+    id: 'p11g.vm-literal-root38-53',
+    file: 'src/engines/siglus/vm.ts',
+    area: 'vm/prefetch',
+    description:
+      'Prefetch resolves root 38.3.-1.*.53 at index 5 (front message object page)',
+    target: ' (path[4] === 53 && root === 38))',
+    replacement: ' (path[4] === 53 && root === 37))',
+  },
+  {
+    id: 'p11g.koe-message-active-no',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'audio/active-koe',
+    description:
+      'C_elm_koe::play records active koe_no +0xac (0x60e7c7..0x60e7d6); dropping it resets global 159',
+    target: '  state.activeKoeNo = id | 0;',
+    replacement: '  state.activeKoeNo = -1;',
+  },
+  {
+    id: 'p11g.koe-message-active-chara',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'audio/active-koe',
+    description:
+      'C_elm_koe::play records active chara_no +0xb0; dropping it resets global 160',
+    target: '  state.activeKoeCharaNo = character !== undefined ? character | 0 : -1;',
+    replacement: '  state.activeKoeCharaNo = -1;',
+  },
+  {
+    id: 'p11g.koe-message-active-jitan',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'audio/active-koe',
+    description:
+      'C_elm_koe::play records the play-speed/jitan flag +0xb8; dropping it resets global 161',
+    target: '  state.activeKoeJitanFlag = jitanFlag;',
+    replacement: '  state.activeKoeJitanFlag = 0;',
+  },
+  {
+    id: 'p11g.koe-message-jitan-switch',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'audio/active-koe',
+    description:
+      'The active koe jitan flag uses auto switch[1] when auto/script-auto is active and switch[0] otherwise',
+    target:
+      '  const jitanFlag = state.voiceSpeedSwitches[state.autoEnabled || state.scriptAutoMode ? 1 : 0]',
+    replacement:
+      '  const jitanFlag = state.voiceSpeedSwitches[state.autoEnabled || state.scriptAutoMode ? 0 : 1]',
+  },
+  {
+    id: 'p11g.koe-command-active-no',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'audio/active-koe',
+    description:
+      'exkoe_play (0x60e7c7..0x60e7d6) records active koe_no from the resolved koeNo argument',
+    target: '    state.activeKoeNo = koeNo | 0;',
+    replacement: '    state.activeKoeNo = -1;',
+  },
+  {
+    id: 'p11g.koe-command-active-chara',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'audio/active-koe',
+    description:
+      'exkoe_play records active chara_no from the raw named/positional chara argument (-1 when absent)',
+    target: '    state.activeKoeCharaNo = charaRaw !== undefined ? charaRaw | 0 : -1;',
+    replacement: '    state.activeKoeCharaNo = -1;',
+  },
+  {
+    id: 'p11g.koe-command-active-jitan',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'audio/active-koe',
+    description:
+      'exkoe_play records active jitan flag from named(4) play_speed_flag',
+    target: '    state.activeKoeJitanFlag = Boolean(namedNumber(4)) ? 1 : 0;',
+    replacement: '    state.activeKoeJitanFlag = 0;',
+  },
+  {
+    id: 'p11g.koe-root160',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'audio/active-koe',
+    description:
+      'global 160 reads [[0xae1a70]+0x188] active chara_no (0x55169e)',
+    target: '  if (root === 160) return state.activeKoeCharaNo ?? -1;',
+    replacement: '  if (root === 160) return -1;',
+  },
+  {
+    id: 'p11g.koe-root161',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'audio/active-koe',
+    description:
+      'global 161 reads [[0xae1a70]+0x190] active jitan flag (0x5516b4)',
+    target: '  if (root === 161) return state.activeKoeJitanFlag ?? 0;',
+    replacement: '  if (root === 161) return 0;',
+  },
+  {
+    id: 'p11g.koe-root159-default',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'audio/active-koe',
+    description:
+      'global 159 defaults to native init -1 when the active koe slot is absent (0x60e5dd)',
+    target: 'return state.activeKoeNo ?? -1;',
+    replacement: 'return state.activeKoeNo ?? 0;',
+  },
+  {
+    id: 'p11g.koe-root160-default',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'audio/active-koe',
+    description:
+      'global 160 defaults to native init -1 when the active chara slot is absent',
+    target: 'return state.activeKoeCharaNo ?? -1;',
+    replacement: 'return state.activeKoeCharaNo ?? 0;',
+  },
+  {
+    id: 'p11g.koe-root161-default',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'audio/active-koe',
+    description:
+      'global 161 defaults to native init 0 when the active jitan slot is absent',
+    target: 'return state.activeKoeJitanFlag ?? 0;',
+    replacement: 'return state.activeKoeJitanFlag ?? -1;',
+  },
+  {
+    id: 'p11g.koe-stop-preserve',
+    file: 'src/engines/siglus/audio-dispatch.ts',
+    area: 'audio/active-koe',
+    description:
+      'global koe_stop (root 68, 0x551622) stops audio without clearing the active koe triple',
+    target:
+      "  if (root === 68) {\n    state.audio.stop('voice', args.length ? Math.max(0, n(0)) : 100);\n    return 0;\n  }",
+    replacement:
+      "  if (root === 68) {\n    state.activeKoeNo = -1;\n    state.activeKoeCharaNo = -1;\n    state.activeKoeJitanFlag = 0;\n    state.audio.stop('voice', args.length ? Math.max(0, n(0)) : 100);\n    return 0;\n  }",
+  },
+  {
+    id: 'p11g.router-koe-active-160-161',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'global/active-koe',
+    description:
+      'Global 159/160/161 dispatch through executeSiglusKoeCommand (0x551688..0x5516b4)',
+    target:
+      '      case 159:\n      case 160:\n      case 161:\n        return executeSiglusKoeCommand(',
+    replacement:
+      '      case 159:\n        return executeSiglusKoeCommand(',
+  },
+  {
+    id: 'p11g.syscom-replay-active-no',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'syscom/active-koe',
+    description:
+      'syscom replay latest koe (288, 0x56a946) records active koe_no from lastKoeNo',
+    target: '      state.activeKoeNo = state.lastKoeNo | 0;',
+    replacement: '      state.activeKoeNo = -1;',
+  },
+  {
+    id: 'p11g.syscom-replay-active-chara',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'syscom/active-koe',
+    description:
+      'syscom replay latest koe records active chara_no from lastKoeChar',
+    target: '      state.activeKoeCharaNo = state.lastKoeChar | 0;',
+    replacement: '      state.activeKoeCharaNo = -1;',
+  },
+  {
+    id: 'p11g.syscom-replay-active-jitan',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'syscom/active-koe',
+    description:
+      'syscom replay latest koe sets active jitan flag from voiceSpeedSwitches[2]',
+    target: '      state.activeKoeJitanFlag = state.voiceSpeedSwitches[2] ? 1 : 0;',
+    replacement: '      state.activeKoeJitanFlag = 0;',
+  },
+  {
+    id: 'p11g.syscom-clear-active-koe',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'syscom/active-koe',
+    description:
+      'syscom clear latest koe (293) resets the active koe triple along with lastKoe',
+    target:
+      '    state.activeKoeNo = -1;\n    state.activeKoeCharaNo = -1;\n    state.activeKoeJitanFlag = 0;\n    return 0;',
+    replacement: '    void state;\n    return 0;',
+  },
+  {
+    id: 'p11g.save-active-koe-chara-capture',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/active-koe',
+    description:
+      'Save controls serialize activeKoeCharaNo so global 160 survives reload',
+    target: '            activeKoeCharaNo: (state.activeKoeCharaNo ?? -1) | 0,',
+    replacement: '            activeKoeCharaNo: -1,',
+  },
+  {
+    id: 'p11g.save-active-koe-jitan-capture',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/active-koe',
+    description:
+      'Save controls serialize activeKoeJitanFlag so global 161 survives reload',
+    target: '            activeKoeJitanFlag: (state.activeKoeJitanFlag ?? 0) | 0,',
+    replacement: '            activeKoeJitanFlag: 0,',
+  },
+  {
+    id: 'p11g.save-active-koe-restore-chara',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/active-koe',
+    description:
+      'Restore reinstates activeKoeCharaNo from the saved controls instead of -1',
+    target: '  state.activeKoeCharaNo = save.controls?.activeKoeCharaNo ?? -1;',
+    replacement: '  state.activeKoeCharaNo = -1;',
+  },
+  {
+    id: 'p11g.save-active-koe-condition',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/active-koe',
+    description:
+      'A saved active koe_no alone still serializes the active triple (condition includes koeNo !== -1)',
+    target: '      (state.activeKoeNo !== -1 ||',
+    replacement: '      (false ||',
+  },
+  {
+    id: 'p11g.router-case8-waku',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'global/message-window',
+    description:
+      'Global select_message_window (case 8) reapplies the saved WAKU override after selecting the window',
+    target:
+      '        const waku = state.mwndWindowOverrides?.get(window)?.waku;\n        if (waku) state.display.setMessageWakus(window, ...waku);',
+    replacement: '        void state.mwndWindowOverrides;',
+  },
+  {
+    id: 'p11g.router-root37-mwnd',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'global/stage-mwnd',
+    description:
+      'Root 37.3 and 38.3 share the stage MWND dispatcher (back and front windows)',
+    target: '  if ((root === 37 || root === 38) && member === 3) {',
+    replacement: '  if (root === 38 && member === 3) {',
+  },
+  {
+    id: 'p11g.router-face-waku-override',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'global/face',
+    description:
+      'Global 41 face placement reads the live WAKU frame override before Gameexe layout',
+    target:
+      '          const wakuNo =\n            state.mwndWindowOverrides?.get(window)?.waku?.[0] ??\n            parseMwndLayout(state.game.config, window).wakuNo;',
+    replacement:
+      '          const wakuNo = parseMwndLayout(state.game.config, window).wakuNo;',
+  },
+  {
+    id: 'p11g.router-19-fallback',
+    file: 'src/engines/siglus/command-router.ts',
+    area: 'global/sel',
+    description:
+      'Global 19 falls back to runSelbtn when no active MWND selection receiver exists',
+    target: '        return state.runSelbtn(command, false);',
+    replacement: '        return undefined;',
+  },
+  {
+    id: 'p11g.system-92-5-shell-args',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'system/shell-open',
+    description:
+      'system.shell_open_web (92.5, 0x569738 -> 0x6c4900) calls ShellExecuteExW with verb open and SW_SHOWNORMAL',
+    target:
+      "    await state.shellExecuteHost?.shellExecuteW(null, 'open', s(0), null, null, 1);",
+    replacement:
+      "    await state.shellExecuteHost?.shellExecuteW(null, 'print', s(0), null, null, 1);",
+  },
+  {
+    id: 'p11g.syscom-return-waku-select',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'syscom/return-menu',
+    description:
+      'syscom return_to_menu (235) reselects the current window when a WAKU override was active before clearing overrides',
+    target:
+      '    if (state.mwndWindowOverrides.get(state.display.messageWindow)?.waku)\n      state.display.selectMessageWindow(state.display.messageWindow);',
+    replacement:
+      '    if (false)\n      state.display.selectMessageWindow(state.display.messageWindow);',
+  },
+  {
+    id: 'p11g.syscom-check-font-name',
+    file: 'src/engines/siglus/syscom-commands.ts',
+    area: 'syscom/font',
+    description:
+      'syscom member 285 (check_font_name, 0x56d389) returns 1 only for an exact registered font choice name',
+    target:
+      '    return Number(state.display.fontChoices?.some((font) => font.name === s(0)) ?? false);',
+    replacement: '    return 0;',
+  },
+  {
+    id: 'p11g.hit-test-quad-transparency-zero',
+    file: 'src/engines/siglus/webgl/hit-test.ts',
+    area: 'webgl/hit-test',
+    description:
+      'C_elm_object::disp_proc exits before button hit registration when composed transparency is 0 (0x5fc8d5)',
+    target:
+      '  // Native 0x5fc8d5: C_elm_object::disp_proc exits before button hit\n  // registration whenever composed transparency ([esi+0x1358]) is 0.\n  if (quad.transparency === 0) return null;',
+    replacement:
+      '  // Native 0x5fc8d5: C_elm_object::disp_proc exits before button hit\n  // registration whenever composed transparency ([esi+0x1358]) is 0.\n  if (false) return null;',
+  },
+  {
+    id: 'p11g.hit-test-draw-transparency-zero',
+    file: 'src/engines/siglus/webgl/hit-test.ts',
+    area: 'webgl/hit-test',
+    description:
+      'Live stage hit-testing prunes the whole evaluated subtree when composed transparency is 0 (0x5fc8d5)',
+    target:
+      '    // Composed transparency zero exits disp_proc (0x5fc8d5) before the\n    // subtree registers buttons; skip the whole evaluated subtree.\n    if (quad.transparency === 0) return;',
+    replacement:
+      '    // Composed transparency zero exits disp_proc (0x5fc8d5) before the\n    // subtree registers buttons; skip the whole evaluated subtree.\n    if (false) return;',
+  },
+  {
+    id: 'p11g.dom-clear-zero-marker',
+    file: 'src/engines/siglus/display-object-render.ts',
+    area: 'dom/zero-opacity',
+    description:
+      'Re-applying opacity clears a stale zero-opacity marker once the composed transparency is non-zero',
+    target:
+      "  if (element.dataset && 'siglusZeroOpacity' in element.dataset) {\n    delete element.dataset.siglusZeroOpacity;\n  }",
+    replacement:
+      "  if (false && element.dataset && 'siglusZeroOpacity' in element.dataset) {\n    delete element.dataset.siglusZeroOpacity;\n  }",
+  },
+  {
+    id: 'p11g.dom-zero-marker-set',
+    file: 'src/engines/siglus/display-object-render.ts',
+    area: 'dom/zero-opacity',
+    description:
+      'A composed-zero object marks its DOM node with data-siglus-zero-opacity for descendant button gating',
+    target: '    if (el.dataset) el.dataset.siglusZeroOpacity = \'1\';',
+    replacement: '    if (el.dataset) void el.dataset;',
+  },
+  {
+    id: 'p11g.dom-zero-disable-direct-button',
+    file: 'src/engines/siglus/display-object-render.ts',
+    area: 'dom/zero-opacity',
+    description:
+      'When the zero-opacity element itself is a data-siglus-button button, its own pointer-events is set to none',
+    target:
+      '    if (\n      typeof HTMLButtonElement !== \'undefined\' &&\n      el instanceof HTMLButtonElement &&\n      el.dataset?.siglusButton !== undefined\n    ) {',
+    replacement:
+      '    if (\n      false &&\n      typeof HTMLButtonElement !== \'undefined\' &&\n      el instanceof HTMLButtonElement &&\n      el.dataset?.siglusButton !== undefined\n    ) {',
+  },
+  {
+    id: 'p11g.dom-zero-disable-descendant-buttons',
+    file: 'src/engines/siglus/display-object-render.ts',
+    area: 'dom/zero-opacity',
+    description:
+      'Zero-opacity containers disable pointer-events on descendant button[data-siglus-button] controls',
+    target:
+      "      for (const btn of el.querySelectorAll<HTMLButtonElement>('button[data-siglus-button]')) {\n        btn.style.pointerEvents = 'none';\n      }",
+    replacement:
+      "      for (const btn of el.querySelectorAll<HTMLButtonElement>('button[data-siglus-button]')) {\n        void btn;\n      }",
+  },
+  {
+    id: 'p11g.dom-zero-fade-finished',
+    file: 'src/engines/siglus/display-object-render.ts',
+    area: 'dom/zero-opacity',
+    description:
+      'After a fade animation reaches target 0, a still-connected element disables its button pointer-events',
+    target:
+      '              () => {\n                if (element.isConnected) disableZeroAlphaButtons(element);\n              },',
+    replacement:
+      '              () => {\n                void element;\n              },',
+  },
+  {
+    id: 'p11g.dom-zero-fade-start-immediate',
+    file: 'src/engines/siglus/display-object-render.ts',
+    area: 'dom/zero-opacity',
+    description:
+      'A fade already starting at 0 disables pointer-events immediately instead of waiting for animation completion',
+    target: '          if (start === 0) disableZeroAlphaButtons(element);',
+    replacement: '          if (start === 0) void element;',
+  },
+  {
+    id: 'p11g.dom-zero-bottom-fade-finished',
+    file: 'src/engines/siglus/display-object-render.ts',
+    area: 'dom/zero-opacity',
+    description:
+      'The non-animated-factors fade path disables button pointer-events when the 0-target animation finishes',
+    target:
+      '    if (target * staticRepScale <= 0) {\n      if (start * staticRepScale <= 0) disableZeroAlphaButtons(element);\n      else\n        animation.finished?.then(\n          () => {\n            if (element.isConnected) disableZeroAlphaButtons(element);\n          },\n          () => {},\n        );\n    }',
+    replacement:
+      '    if (target * staticRepScale <= 0) {\n      if (start * staticRepScale <= 0) disableZeroAlphaButtons(element);\n      else\n        animation.finished?.then(\n          () => {\n            void element;\n          },\n          () => {},\n        );\n    }',
+  },
+  {
+    id: 'p11g.dom-zero-bottom-fade-start-immediate',
+    file: 'src/engines/siglus/display-object-render.ts',
+    area: 'dom/zero-opacity',
+    description:
+      'The non-animated-factors fade path disables button pointer-events immediately when the fade starts at 0',
+    target:
+      '      if (start * staticRepScale <= 0) disableZeroAlphaButtons(element);',
+    replacement: '      if (start * staticRepScale <= 0) void element;',
+  },
+  {
+    id: 'p11g.dom-zero-static-tr-base',
+    file: 'src/engines/siglus/display-object-render.ts',
+    area: 'dom/zero-opacity',
+    description:
+      'Animated-factor base opacity path disables pointer-events when static transparency is 0',
+    target:
+      '    } else if (baseOpacity !== 1) {\n      animatedFactors.push(String(baseOpacity));\n      if (staticTr === 0) disableZeroAlphaButtons(element);',
+    replacement:
+      '    } else if (baseOpacity !== 1) {\n      animatedFactors.push(String(baseOpacity));\n      if (false) disableZeroAlphaButtons(element);',
+  },
+  {
+    id: 'p11g.dom-zero-static-tr-bottom',
+    file: 'src/engines/siglus/display-object-render.ts',
+    area: 'dom/zero-opacity',
+    description:
+      'Static opacity path disables pointer-events when composed transparency is 0',
+    target:
+      '  if (!hasFade || !effectiveOpacity) {\n    if (staticTr === 0) disableZeroAlphaButtons(element);\n    return;\n  }',
+    replacement:
+      '  if (!hasFade || !effectiveOpacity) {\n    if (false) disableZeroAlphaButtons(element);\n    return;\n  }',
+  },
+  {
+    id: 'p11g.dom-zero-loop-neg',
+    file: 'src/engines/siglus/display-object-render.ts',
+    area: 'dom/zero-opacity',
+    description:
+      'A negative-duration tr loop resolving to 0 disables button pointer-events (0x5fc8d5)',
+    target: '    if (resolved <= 0) disableZeroAlphaButtons(element);',
+    replacement: '    if (false) disableZeroAlphaButtons(element);',
+  },
+  {
+    id: 'p11g.dom-compositor-zero-marker-helper',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'dom/zero-opacity',
+    description:
+      'The DOM compositor walks ancestor data-siglus-zero-opacity markers before enabling button pointer-events',
+    target: "    if (current.dataset && 'siglusZeroOpacity' in current.dataset) return true;",
+    replacement:
+      "    if (false && current.dataset && 'siglusZeroOpacity' in current.dataset) return true;",
+  },
+  {
+    id: 'p11g.dom-compositor-zero-closest-helper',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'dom/zero-opacity',
+    description:
+      'The DOM compositor checks closest([data-siglus-zero-opacity]) before walking parentElement',
+    target: "      if (current.closest('[data-siglus-zero-opacity]')) return true;",
+    replacement: "      if (false && current.closest('[data-siglus-zero-opacity]')) return true;",
+  },
+  {
+    id: 'p11g.dom-compositor-pointer-events',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'dom/zero-opacity',
+    description:
+      'Button controls under a zero-opacity ancestor get pointer-events none instead of auto',
+    target:
+      "      content.style.pointerEvents =\n        supported && !clickDisabled && !ancestorZeroOpacity ? 'auto' : 'none';",
+    replacement:
+      "      content.style.pointerEvents =\n        supported && !clickDisabled ? 'auto' : 'none';",
+  },
+  {
+    id: 'p11g.compositor-message-layer-scope',
+    file: 'src/engines/siglus/display-compositor.ts',
+    area: 'display/compositor',
+    description:
+      'Only system/systemFront layers use the real system clock; message layers stay on the story/game clock',
+    target: "    const systemLayer = layerScope === 'system' || layerScope === 'systemFront';",
+    replacement: "    const systemLayer = layerScope !== 'stage';",
+  },
+  {
+    id: 'p11g.sort-stage-front',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/sorting',
+    description:
+      'Front stage objects serialize sorted numerically by slot ID so save blobs are deterministic across Map order',
+    target:
+      '            [...state.objects[0]!]\n              .filter(([id]) => !state.noSaveObjectIds.has(id) && objectPersistedOf(state, id))\n              .sort(([a], [b]) => a - b)',
+    replacement:
+      '            [...state.objects[0]!]\n              .filter(([id]) => !state.noSaveObjectIds.has(id) && objectPersistedOf(state, id))',
+  },
+  {
+    id: 'p11g.sort-stage-back',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/sorting',
+    description:
+      'Back stage objects serialize sorted numerically by slot ID',
+    target:
+      '            [...state.objects[1]!]\n              .filter(([id]) => !state.noSaveObjectIds.has(id) && objectPersistedOf(state, id))\n              .sort(([a], [b]) => a - b)',
+    replacement:
+      '            [...state.objects[1]!]\n              .filter(([id]) => !state.noSaveObjectIds.has(id) && objectPersistedOf(state, id))',
+  },
+  {
+    id: 'p11g.sort-message-faces-windows',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/sorting',
+    description:
+      'Message face pages serialize sorted numerically by window index',
+    target:
+      '    messageFaces: state.messageFaces?.size\n      ? [...state.messageFaces]\n          .sort(([a], [b]) => a - b)',
+    replacement:
+      '    messageFaces: state.messageFaces?.size\n      ? [...state.messageFaces]',
+  },
+  {
+    id: 'p11g.sort-message-faces-entries',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/sorting',
+    description:
+      'Message face entries serialize sorted numerically by slot ID',
+    target:
+      '            [...faces]\n              .sort(([a], [b]) => a - b)\n              .map(([id, face]) => [id, serializeDrawObject(face, now)]),',
+    replacement:
+      '            [...faces]\n              .map(([id, face]) => [id, serializeDrawObject(face, now)]),',
+  },
+  {
+    id: 'p11g.sort-message-objects-windows',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/sorting',
+    description:
+      'Front message object pages serialize sorted numerically by window index',
+    target:
+      '    messageObjects: state.messageObjects?.size\n      ? [...state.messageObjects]\n          .sort(([a], [b]) => a - b)',
+    replacement:
+      '    messageObjects: state.messageObjects?.size\n      ? [...state.messageObjects]',
+  },
+  {
+    id: 'p11g.sort-message-objects-entries',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/sorting',
+    description:
+      'Front message object entries serialize sorted numerically by slot ID',
+    target:
+      '      ? [...state.messageObjects]\n          .sort(([a], [b]) => a - b)\n          .map(([window, objects]) => [\n            window,\n            [...objects]\n              .sort(([a], [b]) => a - b)',
+    replacement:
+      '      ? [...state.messageObjects]\n          .sort(([a], [b]) => a - b)\n          .map(([window, objects]) => [\n            window,\n            [...objects]',
+  },
+  {
+    id: 'p11g.sort-back-message-objects-windows',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/sorting',
+    description:
+      'Back message object pages serialize sorted numerically by window index',
+    target:
+      '    backMessageObjects: state.backMessageObjects?.size\n      ? [...state.backMessageObjects]\n          .sort(([a], [b]) => a - b)',
+    replacement:
+      '    backMessageObjects: state.backMessageObjects?.size\n      ? [...state.backMessageObjects]',
+  },
+  {
+    id: 'p11g.sort-back-message-objects-entries',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/sorting',
+    description:
+      'Back message object entries serialize sorted numerically by slot ID',
+    target:
+      '      ? [...state.backMessageObjects]\n          .sort(([a], [b]) => a - b)\n          .map(([window, objects]) => [\n            window,\n            [...objects]\n              .sort(([a], [b]) => a - b)',
+    replacement:
+      '      ? [...state.backMessageObjects]\n          .sort(([a], [b]) => a - b)\n          .map(([window, objects]) => [\n            window,\n            [...objects]',
+  },
+  {
+    id: 'p11g.save-stage-costumes-flag',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/stage-costumes',
+    description:
+      'Current saves mark stageCostumesStored so an intentional empty costume map does not trigger the legacy costume initializer',
+    target: '    stageCostumesStored: true,',
+    replacement: '    stageCostumesStored: false,',
+  },
+  {
+    id: 'p11g.save-waku-capture',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/waku',
+    description:
+      'MWND window overrides serialize their waku frame/name tuple',
+    target:
+      '            ...(v.waku ? {waku: [...v.waku] as [number, number]} : {}),',
+    replacement:
+      '            ...(false ? {waku: [...v.waku] as [number, number]} : {}),',
+  },
+  {
+    id: 'p11g.save-waku-restore',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/waku',
+    description:
+      'Restoring MWND overrides reinstates the saved waku frame/name tuple',
+    target:
+      '      ...(ov.waku ? {waku: [...ov.waku] as [number, number]} : {}),',
+    replacement:
+      '      ...(false ? {waku: [...ov.waku] as [number, number]} : {}),',
+  },
+  {
+    id: 'p11g.save-restore-apply-waku',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/waku',
+    description:
+      'Restore applies the active window WAKU override through setMessageWakus after load',
+    target:
+      '  if (waku) state.display.setMessageWakus(state.display.messageWindow, ...waku);',
+    replacement: '  void waku;',
+  },
+  {
+    id: 'p11g.save-restore-finish-page-wait',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/page-wait',
+    description:
+      'A completed restored page runs siglusFinishPageWait so faces and replay state clear like a live click',
+    target:
+      '    if (!save.messagePause) {\n      siglusFinishPageWait(state as unknown as SiglusSceneRunnerState, save.message.index);\n    }',
+    replacement:
+      '    if (!save.messagePause) {\n      void save.message.index;\n    }',
+  },
+  {
+    id: 'p11g.save-restore-message-pause-gate',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/page-wait',
+    description:
+      'A continuation page with messagePause skips finishPageWait and keeps restored faces',
+    target:
+      '    if (!save.messagePause) {\n      siglusFinishPageWait(state as unknown as SiglusSceneRunnerState, save.message.index);\n    }',
+    replacement:
+      '    if (false) {\n      siglusFinishPageWait(state as unknown as SiglusSceneRunnerState, save.message.index);\n    }',
+  },
+  {
+    id: 'p11g.local-flags-read-validation',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/local-flags',
+    description:
+      'Read flag records require a string scene and integer flag array; malformed rows are skipped',
+    target:
+      '          if (typeof key === \'string\' && Array.isArray(value) && value.every(Number.isInteger))',
+    replacement: "          if (typeof key === 'string')",
+  },
+  {
+    id: 'p11g.local-flags-numeric-validation',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/local-flags',
+    description:
+      'System/gallery flag records require an integer key and finite value',
+    target: '        } else if (Number.isInteger(key) && Number.isFinite(value)) {',
+    replacement: '        } else if (true) {',
+  },
+  {
+    id: 'p11g.flush-read-flags-dirty',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/local-flags',
+    description:
+      'A successful read-flag write clears the dirty bit; a failed write retains it for retry',
+    target:
+      '    state.readFlagsDirty = false;\n  } catch (error) {\n    // Retain the dirty bit for the next page or disposal. Never spin on a full store.',
+    replacement:
+      '    void 0;\n  } catch (error) {\n    // Retain the dirty bit for the next page or disposal. Never spin on a full store.',
+  },
+  {
+    id: 'p11g.slot-validation-version',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/validation',
+    description:
+      'Slot envelope validation rejects versions other than 1 even when the other fields look valid',
+    target: '    slot.version === 1 &&',
+    replacement: '    true &&',
+  },
+  {
+    id: 'p11g.slot-validation-stage-cast',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/validation',
+    description:
+      'Slot envelope validation requires stage and cast arrays',
+    target:
+      '    Array.isArray(slot.stage) &&\n    Array.isArray(slot.cast)',
+    replacement: '    true',
+  },
+  {
+    id: 'p11g.legacy-slot-entry-shape',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/migration',
+    description:
+      'The legacy :slot record is treated as one slot-0 save entry',
+    target: "      const entries = suffix === 'slot' ? [[0, parsed]] : parsed;",
+    replacement: '      const entries = parsed;',
+  },
+  {
+    id: 'p11g.legacy-migration-collision',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/migration',
+    description:
+      'Legacy migration never overwrites an existing newer slot record',
+    target:
+      '          if (records.has(key)) complete = false;\n          else records.set(key, bytes);',
+    replacement:
+      '          complete = complete && !records.has(key);\n          records.set(key, bytes);',
+  },
+  {
+    id: 'p11g.legacy-migration-retention',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/migration',
+    description:
+      'Legacy localStorage records are only removed when the whole migration transaction is complete',
+    target: '    if (complete)\n      for (const key of migratedKeys) {',
+    replacement: '    if (true)\n      for (const key of migratedKeys) {',
+  },
+  {
+    id: 'p11g.legacy-migration-abort-retain',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/migration',
+    description:
+      'A failed migration transaction retains legacy localStorage data for a later retry',
+    target:
+      "    } catch (error) {\n      complete = false;\n      console.warn('Could not migrate Siglus slots, keeping legacy data for retry', error);",
+    replacement:
+      "    } catch (error) {\n      console.warn('Could not migrate Siglus slots, keeping legacy data for retry', error);",
+  },
+  {
+    id: 'p11g.unreadable-slot-clear-on-valid',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/unreadable-slot',
+    description:
+      'A readable replacement slot clears its unreadable-slot marker',
+    target: '      state.unreadableSlots?.delete(key);',
+    replacement: '      void key;',
+  },
+  {
+    id: 'p11g.unreadable-slot-recovery-copy',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/unreadable-slot',
+    description:
+      'Overwriting an unreadable slot copies its original bytes to a recovery record before replacement',
+    target:
+      '      if (state.unreadableSlots?.has(key) && records.has(key)) {\n        let index = 0;\n        while (records.has(`recovery:${key}:${index}`)) index++;',
+    replacement:
+      '      if (false) {\n        let index = 0;\n        while (records.has(`recovery:${key}:${index}`)) index++;',
+  },
+  {
+    id: 'p11g.unreadable-slot-recovery-index',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/unreadable-slot',
+    description:
+      'Recovery record naming advances past an existing recovery index instead of overwriting it',
+    target: '        while (records.has(`recovery:${key}:${index}`)) index++;',
+    replacement: '        void index;',
+  },
+  {
+    id: 'p11g.unreadable-slot-clear-after-write',
+    file: 'src/engines/siglus/save-restore.ts',
+    area: 'save-restore/unreadable-slot',
+    description:
+      'Writing a replacement slot clears the unreadable-slot marker for that key',
+    target: '  for (const [key] of stored) state.unreadableSlots?.delete(key);',
+    replacement: '  void stored;',
+  },
+  {
+    id: 'p11g.scene-finish-stop-gate',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'scene-runner/page-wait',
+    description:
+      'Leaving a restored or live page stops the voice unless script_koe_dont_stop_on/off overrides the config gate',
+    target:
+      '    if (shouldStopSiglusVoiceOnClear(state as unknown as SiglusMwndFlowState)) {',
+    replacement: '    if (false) {',
+  },
+  {
+    id: 'p11g.scene-finish-replay-generation',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'scene-runner/page-wait',
+    description:
+      'Clearing a page voice increments replayGeneration so stale history replay is invalidated',
+    target: '      state.replayGeneration = (state.replayGeneration ?? 0) + 1;',
+    replacement: '      void state.replayGeneration;',
+  },
+  {
+    id: 'p11g.scene-finish-history-voice-stop',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'scene-runner/page-wait',
+    description:
+      'Page clear also stops the history voice channel',
+    target: "      state.audio.stop('history-voice');",
+    replacement: '      void state.audio;',
+  },
+  {
+    id: 'p11g.scene-finish-face-delete',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'scene-runner/page-wait',
+    description:
+      'Finishing a page wait clears the window message faces before the next page draws its own',
+    target: '  state.messageFaces.delete(messageWindow);',
+    replacement: '  void messageWindow;',
+  },
+  {
+    id: 'p11g.scene-finish-pending-text',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'scene-runner/page-wait',
+    description:
+      'Finishing a page wait clears pendingText for the next page',
+    target:
+      '  state.messageFaces.delete(messageWindow);\n  state.pendingText = false;',
+    replacement:
+      '  state.messageFaces.delete(messageWindow);\n  state.pendingText = true;',
+  },
+  {
+    id: 'p11g.scene-read-flags-flush',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'scene-runner/read-flags',
+    description:
+      'Scene-runner read flag scheduling delegates to siglusScheduleReadFlagsFlush',
+    target: '  siglusScheduleReadFlagsFlush(state as unknown as SiglusSaveRestoreState);',
+    replacement: '  void state;',
+  },
+  {
+    id: 'p11g.scene-reset-back-pages',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'scene-runner/reset',
+    description:
+      'resetStageForMenu clears both front and back message object pages',
+    target:
+      '  state.messageObjects?.clear();\n  state.backMessageObjects?.clear();',
+    replacement:
+      '  state.messageObjects?.clear();\n  void state.backMessageObjects;',
+  },
+  {
+    id: 'p11g.scene-reset-waku-select',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'scene-runner/reset',
+    description:
+      'resetStageForMenu reselects the active window before dropping a live WAKU override',
+    target:
+      '  if (state.mwndWindowOverrides?.get(state.display.messageWindow)?.waku)\n    state.display.selectMessageWindow(state.display.messageWindow);',
+    replacement:
+      '  if (false)\n    state.display.selectMessageWindow(state.display.messageWindow);',
+  },
+  {
+    id: 'p11g.scene-restore-costumes-gate',
+    file: 'src/engines/siglus/scene-runner.ts',
+    area: 'scene-runner/stage-costumes',
+    description:
+      'stageCostumesStored suppresses the legacy costume initializer even when the costume map is empty',
+    target: '  if (save.stageCostumesStored) return;',
+    replacement: '  if (false) return;',
+  },
+  {
+    id: 'p11g.mwnd-back-guard',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/back-isolation',
+    description:
+      'Back st.mwnd (root 37) only handles members 30/31/80/83; other members fall through',
+    target:
+      '  if (back && path[4] !== 30 && path[4] !== 31 && path[4] !== 80 && path[4] !== 83)\n    return undefined;',
+    replacement:
+      '  if (false && back && path[4] !== 30 && path[4] !== 31 && path[4] !== 80 && path[4] !== 83)\n    return undefined;',
+  },
+  {
+    id: 'p11g.mwnd-op0-clear-pages',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/op0-rebuild',
+    description:
+      'A WAKU swap drops stale front message object pages and faces for the window',
+    target:
+      '      state.messageObjects?.delete(idx);\n      state.messageFaces?.delete(idx);',
+    replacement: '      void state.messageObjects;\n      void state.messageFaces;',
+  },
+  {
+    id: 'p11g.mwnd-op0-reset-files',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/op0-rebuild',
+    description:
+      'A WAKU swap resets custom message frame/filter file overrides back to the new WAKU defaults',
+    target:
+      "      if (state.messageFrameFiles?.delete(idx)) await display?.setMessageFrameFile(idx, '');\n      if (state.messageFilterFiles?.delete(idx)) await display?.setMessageFilterFile(idx, '');",
+    replacement:
+      '      void state.messageFrameFiles;\n      void state.messageFilterFiles;',
+  },
+  {
+    id: 'p11g.mwnd-op0-release-movies',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/op0-rebuild',
+    description:
+      'A WAKU swap releases object movies that were owned by deleted message pages',
+    target:
+      '      display?.setMessageWakus(idx, frame, name);\n      releaseUnusedObjectMoviesOf(state);',
+    replacement:
+      '      display?.setMessageWakus(idx, frame, name);\n      void state;',
+  },
+  {
+    id: 'p11g.mwnd-op18-async-reveal-wait',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/wait',
+    description:
+      'MWND wait descriptor op 18 awaits pending async reveal before continuing',
+    target: '      if (state.asyncReveal) await state.asyncReveal;',
+    replacement: '      void state.asyncReveal;',
+  },
+  {
+    id: 'p11g.mwnd-op85-name-expansion',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/begin-name',
+    description:
+      'MWND op85 resolves namae aliases and expansions before display.name',
+    target:
+      '          const name = state.namaeAliases?.get(s(0).toLowerCase()) ?? s(0);\n          display.name(expandNamaeOf(state, name));',
+    replacement: '          display.name(s(0));',
+  },
+  {
+    id: 'p11g.mwnd-op80-83-waku-override',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/file-query',
+    description:
+      'Front get_waku_file/get_filter_file read the live window WAKU override before Gameexe MXND layout',
+    target:
+      '      const wakuNo =\n        (back ? undefined : state.mwndWindowOverrides?.get(idx)?.waku?.[0]) ??\n        parseMwndWakus(configOf(state), idx).wakuNo;',
+    replacement: '      const wakuNo = parseMwndWakus(configOf(state), idx).wakuNo;',
+  },
+  {
+    id: 'p11g.mwnd-path41-source-object',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/button-restore',
+    description:
+      'Path 32.-1.*.41 resolves the staged child descriptor array before restoring button properties',
+    target:
+      '    const object = Array.isArray(source)\n      ? siglusObject(state as unknown as SiglusObjectPropertiesState, siglusStagePath([...source]))\n      : undefined;',
+    replacement: '    const object = undefined as ReturnType<typeof siglusObject>;',
+  },
+  {
+    id: 'p11g.mwnd-path41-visible',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/button-restore',
+    description:
+      'Path 32.-1.*.41 restores the button visible flag from the staged child object',
+    target:
+      '    display?.setMessageButtonProperty(window, button, 0, Number(Boolean(object?.visible)));',
+    replacement: '    display?.setMessageButtonProperty(window, button, 0, 0);',
+  },
+  {
+    id: 'p11g.mwnd-path41-x',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/button-restore',
+    description:
+      'Path 32.-1.*.41 restores the button x offset from the staged child object',
+    target: '    display?.setMessageButtonProperty(window, button, 3, object?.x ?? 0);',
+    replacement: '    display?.setMessageButtonProperty(window, button, 3, 0);',
+  },
+  {
+    id: 'p11g.mwnd-path41-y',
+    file: 'src/engines/siglus/mwnd-commands.ts',
+    area: 'mwnd/button-restore',
+    description:
+      'Path 32.-1.*.41 restores the button y offset from the staged child object',
+    target: '    display?.setMessageButtonProperty(window, button, 4, object?.y ?? 0);',
+    replacement: '    display?.setMessageButtonProperty(window, button, 4, 0);',
+  },
+  {
+    id: 'p11g.display-waku-window-guard',
+    file: 'src/engines/siglus/display.ts',
+    area: 'display/waku-swap',
+    description:
+      'setMessageWakus ignores indices that are not the active message window',
+    target: '    if (this.windowIndex !== index || !this.mwndLayout) return;',
+    replacement: '    if (false) return;',
+  },
+  {
+    id: 'p11g.display-waku-identical-guard',
+    file: 'src/engines/siglus/display.ts',
+    area: 'display/waku-swap',
+    description:
+      'setMessageWakus is a no-op when both frame and nameplate indices already match',
+    target:
+      '    if (\n      this.frameIndex === frame &&\n      this.mwndLayout.wakuNo === frame &&\n      this.mwndLayout.nameWakuNo === name\n    )\n      return;',
+    replacement:
+      '    if (false)\n      return;',
+  },
+  {
+    id: 'p11g.display-finish-close-opening',
+    file: 'src/engines/siglus/display.ts',
+    area: 'display/waku-swap',
+    description:
+      'finishMessageClose closes only when a close animation exists and no opening animation is active',
+    target:
+      '    if (this.messageVisibilityAnimation && !this.messageOpening) this.closeMessage();',
+    replacement: '    if (this.messageVisibilityAnimation) this.closeMessage();',
+  },
+  {
+    id: 'p11g.mwnd-parse-name-waku',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'mwnd/parse',
+    description:
+      'parseMwndWakus parses NAME_WAKU_NO independently from WAKU_NO',
+    target: "  const nameWakuNo = parseNativeInt(config.get(prefix + 'NAME_WAKU_NO'), -1);",
+    replacement: '  const nameWakuNo = -1;',
+  },
+  {
+    id: 'p11g.mwnd-parse-waku-filter-file',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'mwnd/parse',
+    description:
+      'parseWakuFiles reads WAKU.nnn.FILTER_FILE',
+    target: "    filterFile: parseQuoted(config, prefix + 'FILTER_FILE'),",
+    replacement: '    filterFile: undefined,',
+  },
+  {
+    id: 'p11g.mwnd-parse-waku-file',
+    file: 'src/engines/siglus/mwnd.ts',
+    area: 'mwnd/parse',
+    description:
+      'parseWakuFiles reads WAKU.nnn.WAKU_FILE',
+    target: "    wakuFile: parseQuoted(config, prefix + 'WAKU_FILE'),",
+    replacement: '    wakuFile: undefined,',
+  },
+  {
+    id: 'p11g.display-mwnd-solid-filter-index',
+    file: 'src/engines/siglus/display-mwnd.ts',
+    area: 'display/mwnd',
+    description:
+      'Solid WAKU filter fallback is active only for non-negative frame indices (hidden on -1)',
+    target: '    siglusSyncSolidMessageFilter(state, cfg, filterColor, index >= 0);',
+    replacement: '    siglusSyncSolidMessageFilter(state, cfg, filterColor, index < 0);',
+  },
+  {
+    id: 'p11g.display-mwnd-button-count-layout',
+    file: 'src/engines/siglus/display-mwnd.ts',
+    area: 'display/mwnd',
+    description:
+      'siglusMessageButtonCount uses the live overridden mwndLayout for the active window',
+    target:
+      'export function siglusMessageButtonCount(state: SiglusDisplayMwndState, window: number): number {\n  const {wakuNo} =\n    state.windowIndex === window && state.mwndLayout\n      ? state.mwndLayout\n      : parseMwndLayout(state.config, window);',
+    replacement:
+      'export function siglusMessageButtonCount(state: SiglusDisplayMwndState, window: number): number {\n  const {wakuNo} =\n    false && state.windowIndex === window && state.mwndLayout\n      ? state.mwndLayout\n      : parseMwndLayout(state.config, window);',
+  },
+  {
+    id: 'p11g.display-mwnd-button-pointer-layout',
+    file: 'src/engines/siglus/display-mwnd.ts',
+    area: 'display/mwnd',
+    description:
+      'siglusMessageButtonPointerState uses the live overridden mwndLayout for the active window',
+    target:
+      'export function siglusMessageButtonPointerState(\n  state: SiglusDisplayMwndState,\n  window: number,\n  buttonId: number,\n): number {\n  const {wakuNo} =\n    state.windowIndex === window && state.mwndLayout\n      ? state.mwndLayout\n      : parseMwndLayout(state.config, window);',
+    replacement:
+      'export function siglusMessageButtonPointerState(\n  state: SiglusDisplayMwndState,\n  window: number,\n  buttonId: number,\n): number {\n  const {wakuNo} =\n    false && state.windowIndex === window && state.mwndLayout\n      ? state.mwndLayout\n      : parseMwndLayout(state.config, window);',
+  },
+  {
+    id: 'p11g.message-text-direct-message-scope',
+    file: 'src/engines/siglus/display-message-text.ts',
+    area: 'display/message-text',
+    description:
+      'Injected drawObjects receives layerScope message for message objects and faces',
+    target: "? state.drawObjects(objects, () => {}, false, 'message')",
+    replacement: '? state.drawObjects(objects, () => {}, false)',
+  },
+  {
+    id: 'p11g.message-text-fallback-message-scope',
+    file: 'src/engines/siglus/display-message-text.ts',
+    area: 'display/message-text',
+    description:
+      'Default message-object drawing calls siglusDrawObjects with layerScope message instead of stage',
+    target:
+      "    : siglusDrawObjects(\n        state as unknown as SiglusDisplayCompositorState,\n        objects,\n        () => {},\n        false,\n        'message',\n      );",
+    replacement:
+      "    : siglusDrawObjects(\n        state as unknown as SiglusDisplayCompositorState,\n        objects,\n        () => {},\n        false,\n        'stage',\n      );",
+  },
+  {
+    id: 'p11g.nameplate-width-name-extend',
+    file: 'src/engines/siglus/display-message-text.ts',
+    area: 'display/nameplate',
+    description:
+      'Per-frame centered nameplate width requires layout.nameExtendType === 0',
+    target:
+      '  const width =\n    layout.nameExtendType === 0 &&\n    asset.config.extendType === 0 &&',
+    replacement:
+      '  const width =\n    asset.config.extendType === 0 &&',
+  },
+  {
+    id: 'p11g.nameplate-width-asset-extend',
+    file: 'src/engines/siglus/display-message-text.ts',
+    area: 'display/nameplate',
+    description:
+      'Per-frame centered nameplate width requires asset.config.extendType === 0',
+    target: '    asset.config.extendType === 0 &&',
+    replacement: '    true &&',
+  },
+  {
+    id: 'p11g.nameplate-width-height',
+    file: 'src/engines/siglus/display-message-text.ts',
+    area: 'display/nameplate',
+    description:
+      'Per-frame centered nameplate width requires the frame height to match NAME_WINDOW_SIZE',
+    target: '    frame.height === layout.nameWindowSize[1] &&',
+    replacement: '    true &&',
+  },
+  {
+    id: 'p11g.nameplate-width-origin',
+    file: 'src/engines/siglus/display-message-text.ts',
+    area: 'display/nameplate',
+    description:
+      'Per-frame centered nameplate width requires an untrimmed frame at x/centerX 0',
+    target: '    frame.x === 0 &&\n    frame.centerX === 0',
+    replacement: '    true',
+  },
+  {
+    id: 'p11g.nameplate-width-positive',
+    file: 'src/engines/siglus/display-message-text.ts',
+    area: 'display/nameplate',
+    description:
+      'Per-frame centered nameplate width requires a positive frame width',
+    target: '    frame.width > 0 &&',
+    replacement: '    true &&',
+  },
+  {
+    id: 'p11g.nameplate-width-filter-fallback',
+    file: 'src/engines/siglus/display-message-text.ts',
+    area: 'display/nameplate',
+    description:
+      'Nameplate width falls back from wakuFrame to filterFrame when no separate frame exists',
+    target: '  const frame = asset.wakuFrame ?? asset.filterFrame;',
+    replacement: '  const frame = asset.wakuFrame;',
+  },
+  {
+    id: 'p11g.font-japanese-gdi-priority',
+    file: 'src/engines/siglus/display-message-flow.ts',
+    area: 'fonts/gdi',
+    description:
+      'Font choice naming prefers the Windows Japanese (platform 3, LCID 1041) name ID 1 record',
+    target:
+      '          ({platform, language, id, unicode}) =>\n            platform === 3 && language === 1041 && id === 1 && unicode,',
+    replacement:
+      '          ({platform, language, id, unicode}) =>\n            platform === 3 && language === 1033 && id === 1 && unicode,',
+  },
+  {
+    id: 'p11g.font-typographic-fallback',
+    file: 'src/engines/siglus/display-message-flow.ts',
+    area: 'fonts/gdi',
+    description:
+      'Font choice naming falls back to name ID 16 (typographic family) when no Japanese name exists',
+    target: '        names.find(({id, unicode}) => id === 16 && unicode) ??',
+    replacement: '        names.find(({id, unicode}) => id === 99 && unicode) ??',
+  },
+  {
+    id: 'p11g.font-default-name-fallback',
+    file: 'src/engines/siglus/display-message-flow.ts',
+    area: 'fonts/gdi',
+    description:
+      'Font choice naming finally falls back to name ID 1 (default family)',
+    target: '        names.find(({id, unicode}) => id === 1 && unicode);',
+    replacement: '        names.find(({id, unicode}) => id === 16 && unicode);',
+  },
+  {
+    id: 'p11g.wipe-staged-range-skip',
+    file: 'src/engines/siglus/wipe-pipeline.ts',
+    area: 'wipe/staged-message',
+    description:
+      'A partial wipe outside a staged back message window range/layer leaves the back page staged',
+    target: '    if (!isInSiglusWipeRange(order, override?.layer ?? 0, range)) continue;',
+    replacement: '    if (false) continue;',
+  },
+  {
+    id: 'p11g.wipe-staged-order-override',
+    file: 'src/engines/siglus/wipe-pipeline.ts',
+    area: 'wipe/staged-message',
+    description:
+      'A staged back message window order uses its window override before the Gameexe default order',
+    target: '    const order = override?.order ?? defaultOrder;',
+    replacement: '    const order = defaultOrder;',
+  },
+  {
+    id: 'p11g.wipe-staged-promote-front',
+    file: 'src/engines/siglus/wipe-pipeline.ts',
+    area: 'wipe/staged-message',
+    description:
+      'An in-range wipe promotes the staged back message objects into the front message page',
+    target: '    state.messageObjects?.set(index, promoted);',
+    replacement: '    void promoted;',
+  },
+  {
+    id: 'p11g.wipe-staged-delete-back',
+    file: 'src/engines/siglus/wipe-pipeline.ts',
+    area: 'wipe/staged-message',
+    description:
+      'Promoting a staged back message page removes it from the staged map',
+    target: '    state.backMessageObjects?.delete(index);',
+    replacement: '    void index;',
+  },
+  {
+    id: 'p11g.wipe-staged-dirty',
+    file: 'src/engines/siglus/wipe-pipeline.ts',
+    area: 'wipe/staged-message',
+    description:
+      'Promoting the current message window marks messageObjectsDirty',
+    target: '    if (index === mwndWindow) state.messageObjectsDirty = true;',
+    replacement: '    if (false) state.messageObjectsDirty = true;',
+  },
+  {
+    id: 'p11g.object-unused-movie-slots',
+    file: 'src/engines/siglus/object-commands.ts',
+    area: 'stage.object/movie',
+    description:
+      'Preallocated unused child slots accept movie pause/wait/seek/loop commands 127/128/137/138/142/171 as no-ops',
+    target:
+      '      command === 127 ||\n      command === 128 ||\n      command === 137 ||\n      command === 138 ||\n      command === 142 ||\n      command === 171 ||',
+    replacement: '      command === 127 ||',
+  },
+  {
+    id: 'p11g.object-visit-back-message-movies',
+    file: 'src/engines/siglus/object-media-commands.ts',
+    area: 'stage.object/movie',
+    description:
+      'visitSiglusMovieObjects walks back message object pages as owned movie handles',
+    target: "  for (const page of state.backMessageObjects?.values() ?? []) walk(page, 'back');",
+    replacement: '  void state.backMessageObjects;',
+  },
+  {
+    id: 'p11g.object-back-page-root37',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/back-page',
+    description:
+      'Root 37.3.-1.*.30 resolves the back message object page alongside root 38 for front pages',
+    target: '    (path[0] === 38 || (path[0] === 37 && path[4] === 30)) &&',
+    replacement: '    path[0] === 38 &&',
+  },
+  {
+    id: 'p11g.object-back-page-map',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/back-page',
+    description:
+      'Root 37 message objects use the separate backMessageObjects map, not the front page map',
+    target:
+      '    const windows = path[0] === 37 ? (state.backMessageObjects ??= new Map()) : front;',
+    replacement: '    const windows = front;',
+  },
+  {
+    id: 'p11g.object-virtual-button-proxy',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/button-proxy',
+    description:
+      'Reading stage.mwnd[win].button[id] through object properties synthesizes the live button view',
+    target:
+      '  if (\n    path.length === 7 &&\n    path[0] === 38 &&\n    path[1] === 3 &&\n    path[2] === -1 &&\n    path[4] === 32 &&\n    path[5] === -1\n  ) {',
+    replacement:
+      '  if (\n    false &&\n    path.length === 7 &&\n    path[0] === 38 &&\n    path[1] === 3 &&\n    path[2] === -1 &&\n    path[4] === 32 &&\n    path[5] === -1\n  ) {',
+  },
+  {
+    id: 'p11g.object-virtual-button-visible',
+    file: 'src/engines/siglus/object-properties.ts',
+    area: 'stage.object/button-proxy',
+    description:
+      'The synthesized button view maps property 0 to visible',
+    target: '      visible: Boolean(read(0)),',
+    replacement: '      visible: false,',
+  },
+  {
+    id: 'p11g.stream-sync-to-output-gate',
+    file: 'src/video/stream-voice.ts',
+    area: 'video/av-sync',
+    description:
+      'Device-output presentation alignment applies only when syncToOutput is enabled',
+    target:
+      '    if (!this.options.syncToOutput || !this.playing || !this.info?.channels) return render;',
+    replacement: '    if (!this.playing || !this.info?.channels) return render;',
+  },
+  {
+    id: 'p11g.stream-latency-base',
+    file: 'src/video/stream-voice.ts',
+    area: 'video/av-sync',
+    description:
+      'Fallback output position subtracts context.baseLatency as well as outputLatency',
+    target:
+      '        : this.context.currentTime -\n          (this.context.baseLatency || 0) -\n          (this.context.outputLatency || 0);',
+    replacement:
+      '        : this.context.currentTime -\n          (this.context.outputLatency || 0);',
+  },
+  {
+    id: 'p11g.stream-output-timestamp-elapsed',
+    file: 'src/video/stream-voice.ts',
+    area: 'video/av-sync',
+    description:
+      'getOutputTimestamp output advances by elapsed performance time since the stamped instant',
+    target:
+      '      stamp?.contextTime !== undefined && stamp.performanceTime\n        ? stamp.contextTime + (performance.now() - stamp.performanceTime) / 1000',
+    replacement:
+      '      stamp?.contextTime !== undefined && stamp.performanceTime\n        ? stamp.contextTime',
+  },
+  {
+    id: 'p11g.stream-output-monotonic',
+    file: 'src/video/stream-voice.ts',
+    area: 'video/av-sync',
+    description:
+      'Presentation position is monotonic across driver timestamp jitter/reset',
+    target:
+      '    this.lastPresentation = Math.max(\n      this.lastPresentation,\n      this.offset,\n      Math.min(render, output - this.epoch),\n    );',
+    replacement:
+      '    this.lastPresentation = Math.max(\n      this.offset,\n      Math.min(render, output - this.epoch),\n    );',
+  },
+  {
+    id: 'p11g.stream-output-render-clamp',
+    file: 'src/video/stream-voice.ts',
+    area: 'video/av-sync',
+    description:
+      'Device presentation position is clamped to the audio render position',
+    target: '      Math.min(render, output - this.epoch),',
+    replacement: '      Math.max(render, output - this.epoch),',
+  },
+  {
+    id: 'p11g.stream-trim-render-position',
+    file: 'src/video/stream-voice.ts',
+    area: 'video/av-sync',
+    description:
+      'Late audio chunks trim against renderPosition, not the output-lagged presentation position',
+    target:
+      '    const position = this.renderPosition();\n    for (const chunk of this.audio) {',
+    replacement:
+      '    const position = this.position();\n    for (const chunk of this.audio) {',
+  },
+  {
+    id: 'p11g.stream-audio-short-render-position',
+    file: 'src/video/stream-voice.ts',
+    area: 'video/av-sync',
+    description:
+      'Audio-prefetch shortfall uses the render clock while output presentation lags',
+    target: '            this.audioShort(info, this.renderPosition()))))',
+    replacement: '            this.audioShort(info, position))))',
+  },
+  {
+    id: 'p11g.browser-video-prefetch-seconds',
+    file: 'src/video/browser-stream-player.ts',
+    area: 'video/av-sync',
+    description:
+      'The browser movie voice uses a 1.5s video prefetch window for 1080p VC-1 bursts',
+    target:
+      '    this.voice = new StreamMovieVoice(context, source, {\n      videoPrefetchSeconds: 1.5,\n      syncToOutput: true,\n    });',
+    replacement:
+      '    this.voice = new StreamMovieVoice(context, source, {\n      videoPrefetchSeconds: 0.5,\n      syncToOutput: true,\n    });',
+  },
+  {
+    id: 'p11g.browser-sync-to-output',
+    file: 'src/video/browser-stream-player.ts',
+    area: 'video/av-sync',
+    description:
+      'The browser movie voice syncs pictures and completion to the device output clock',
+    target:
+      '    this.voice = new StreamMovieVoice(context, source, {\n      videoPrefetchSeconds: 1.5,\n      syncToOutput: true,\n    });',
+    replacement:
+      '    this.voice = new StreamMovieVoice(context, source, {\n      videoPrefetchSeconds: 1.5,\n      syncToOutput: false,\n    });',
+  },
+  {
+    id: 'p11g.browser-raf-deadline-timer',
+    file: 'src/video/browser-stream-player.ts',
+    area: 'video/av-sync',
+    description:
+      'A timer bounds animation-frame presentation delay so throttled rAF cannot let audio run ahead',
+    target:
+      '      const timer = setTimeout(run, Math.max(16, 750 / this.info.frameRate));',
+    replacement: '      const timer = setTimeout(run, 60000);',
+  },
+  {
+    id: 'p11g.reveal-real-time-flag',
+    file: 'src/engines/siglus/player-bootstrap.ts',
+    area: 'reveal/pause',
+    description:
+      'Only a script-owned timeStopped scene reveals on real time; a modal pause keeps story time frozen',
+    target: '  const realTime = Boolean(state.timeStopped);',
+    replacement: '  const realTime = false;',
+  },
+  {
+    id: 'p11g.reveal-now-domain',
+    file: 'src/engines/siglus/player-bootstrap.ts',
+    area: 'reveal/pause',
+    description:
+      'Reveal remaining/visible math reads the real or game clock matching realTime',
+    target:
+      '  const now = () => (realTime ? siglusRealNow(clockHost) : siglusGameNow(clockHost));',
+    replacement: '  const now = () => siglusGameNow(clockHost);',
+  },
+  {
+    id: 'p11g.reveal-async-clock-domain',
+    file: 'src/engines/siglus/player-bootstrap.ts',
+    area: 'reveal/pause',
+    description:
+      'Async reveal wait deadlines use realTime when the reveal is on the script-owned real clock',
+    target:
+      '          cancelTimer = siglusScheduleClockDeadline(\n            clockHost,\n            remaining,\n            () => done(false),\n            realTime,\n          );',
+    replacement:
+      '          cancelTimer = siglusScheduleClockDeadline(\n            clockHost,\n            remaining,\n            () => done(false),\n            false,\n          );',
+  },
+  {
+    id: 'p11g.reveal-delay-realtime-arg',
+    file: 'src/engines/siglus/player-bootstrap.ts',
+    area: 'reveal/pause',
+    description:
+      'Reveal passes gameTime = !realTime to the player delay hook',
+    target:
+      "  if (hasFunction(state, 'delay')) return state.delay!(time, true, true, !realTime);",
+    replacement:
+      "  if (hasFunction(state, 'delay')) return state.delay!(time, true, true, false);",
+  },
+  {
+    id: 'p11g.reveal-fallback-wait-handler',
+    file: 'src/engines/siglus/player-bootstrap.ts',
+    area: 'reveal/pause',
+    description:
+      'The reveal fallback delay installs state.wait so page input can resolve the pending glyph step',
+    target:
+      '    state.wait = finish;\n    cancelTimer = siglusScheduleClockDeadline(',
+    replacement:
+      '    void finish;\n    cancelTimer = siglusScheduleClockDeadline(',
+  },
+  {
+    id: 'p11g.clock-paused-zero-deadline',
+    file: 'src/engines/siglus/clock.ts',
+    area: 'clock/pause',
+    description:
+      'A zero or already-due game-time clock deadline defers while paused instead of revealing behind a modal',
+    target: '      if (!realTime && siglusIsClockPaused(host)) {',
+    replacement: '      if (false) {',
+  },
+  {
+    id: 'p11g.player-print-render-message-objects',
+    file: 'src/engines/siglus/player.ts',
+    area: 'player/message-objects',
+    description:
+      'printMessage flushes dirty message objects before painting faces/text',
+    target: '    if (this.messageObjectsDirty) await this.renderMessageObjects();',
+    replacement: '    void this.messageObjectsDirty;',
+  },
+  {
+    id: 'p11g.player-delay-game-clock',
+    file: 'src/engines/siglus/player.ts',
+    area: 'player/delay',
+    description:
+      'delay with gameTime true schedules a pause-aware game clock deadline, not a raw frame deadline',
+    target:
+      '        cancelTimer = gameTime\n          ? siglusScheduleClockDeadline(this as unknown as SiglusClockState, time, () => finish(0))\n          : scheduleFrameDeadline(time, () => finish(0));',
+    replacement:
+      '        cancelTimer = false\n          ? siglusScheduleClockDeadline(this as unknown as SiglusClockState, time, () => finish(0))\n          : scheduleFrameDeadline(time, () => finish(0));',
+  },
+  {
+    id: 'p11g.player-counter-system-flag',
+    file: 'src/engines/siglus/player.ts',
+    area: 'player/counter',
+    description:
+      'Player counter passes true for the system-count real-clock flag only for systemCounters',
+    target: '      counters === this.systemCounters,',
+    replacement: '      false,',
+  },
+  {
+    id: 'p11g.timewait-stopped-real-gate',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'system/timewait',
+    description:
+      'A script time_stop timewait accounts elapsed real time while the game clock is frozen',
+    target:
+      '      remaining -= Math.max(0, state.timeStopped ? real - lastReal : game - lastGame);',
+    replacement: '      remaining -= Math.max(0, game - lastGame);',
+  },
+  {
+    id: 'p11g.timewait-last-real-update',
+    file: 'src/engines/siglus/system-commands.ts',
+    area: 'system/timewait',
+    description:
+      'Timewait accounting updates lastReal each slice so each loop subtracts only the new delta',
+    target: '      lastGame = game;\n      lastReal = real;',
+    replacement: '      lastGame = game;\n      void real;',
+  },
+  {
+    id: 'p11g.counter-restart-clock-inherit',
+    file: 'src/engines/siglus/frame-actions.ts',
+    area: 'excall/counter-clock',
+    description:
+      'Restart counter variants inherit their owner clock instead of a previous real-time counter tag',
+    target:
+      '    (!restart && counter !== undefined && realTimeCounters.has(counter));',
+    replacement: '    (counter !== undefined && realTimeCounters.has(counter));',
+  },
 ];
